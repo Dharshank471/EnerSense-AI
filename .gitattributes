@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.png binary
+# The validation service checks the exact bytes of the model snapshot.
+machine_learning/trained_models/results.json -text

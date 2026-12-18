@@ -1,0 +1,8 @@
+EnerSense AI | Team copy
+Extract the ZIP first. Open the extracted folder in PowerShell.
+Install Python 3.13 and Node.js 24 with npm on Windows.
+Run .\setup.bat once with internet access, then .\serve.bat
+Open http://127.0.0.1:8080/app and create your own administrator account.
+Keep the terminal open. Stop with Ctrl+C.
+Each copy has its own local database. Do not share passwords.
+Read documentation/VIVA.md for practice questions.

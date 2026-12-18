@@ -1,0 +1,84 @@
+{
+  "transfer": {
+    "archive": "9f84b46ade8a2d8e1286ec4b2b6c2987a45a755c59f263be3b3b3d10dfbda3ff",
+    "minutes": 2075259,
+    "intervals": 207527,
+    "used": 203291,
+    "start": "2006-12-17 17:30:00",
+    "end": "2010-11-26 20:50:00",
+    "baseline": {
+      "mae": 45.03954790587549,
+      "rmse": 85.41181387328645,
+      "r2": 0.7415120109762643
+    },
+    "correction": {
+      "mae": 50.26024200882044,
+      "rmse": 88.55187394411398,
+      "r2": 0.7221566604915904
+    }
+  },
+  "stress": {
+    "rows": 6636,
+    "accuracy": 0.8037974683544303,
+    "macro_f1": 0.8035007931528014,
+    "false_positive_rate": 0.03968253968253968,
+    "classes": {
+      "AC malfunction": {
+        "precision": 0.9866156787762906,
+        "recall": 0.5119047619047619,
+        "f1-score": 0.674069235793599,
+        "support": 1008.0
+      },
+      "Excessive power consumption": {
+        "precision": 0.765625,
+        "recall": 0.7291666666666666,
+        "f1-score": 0.7469512195121951,
+        "support": 1008.0
+      },
+      "High temperature": {
+        "precision": 0.8042049934296978,
+        "recall": 0.6071428571428571,
+        "f1-score": 0.6919163369135105,
+        "support": 1008.0
+      },
+      "Normal": {
+        "precision": 0.606516290726817,
+        "recall": 0.9603174603174603,
+        "f1-score": 0.7434715821812596,
+        "support": 1008.0
+      },
+      "Offline sensor": {
+        "precision": 1.0,
+        "recall": 0.9662698412698413,
+        "f1-score": 0.9828456104944501,
+        "support": 1008.0
+      },
+      "Stuck sensor": {
+        "precision": 0.8168557536466775,
+        "recall": 1.0,
+        "f1-score": 0.8991971454058876,
+        "support": 1008.0
+      },
+      "Unexpected nighttime usage": {
+        "precision": 0.8860544217687075,
+        "recall": 0.8860544217687075,
+        "f1-score": 0.8860544217687075,
+        "support": 588.0
+      },
+      "accuracy": 0.8037974683544303,
+      "macro avg": {
+        "precision": 0.8379817340497416,
+        "recall": 0.8086937155814706,
+        "f1-score": 0.8035007931528014,
+        "support": 6636.0
+      },
+      "weighted avg": {
+        "precision": 0.8349391588776551,
+        "recall": 0.8037974683544303,
+        "f1-score": 0.798275879949263,
+        "support": 6636.0
+      }
+    }
+  },
+  "artifact": "bacd7cab950b44a018db44273d87e1c3aad329b1bc35a593de9b848dc91e070d"
+}
