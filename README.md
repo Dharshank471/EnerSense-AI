@@ -1,84 +1,161 @@
-﻿# EnerSense AI
+# EnerSense AI
+
+[![Windows build and tests](https://github.com/Dharshank471/EnerSense-AI/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Dharshank471/EnerSense-AI/actions/workflows/verify.yml)
 
 **An Integrated Data Engineering and Machine Learning Framework for Energy Prediction and Fault Detection in Smart Buildings**
 
-EnerSense AI monitors a simulated academic building, predicts its next five seconds of demand and turns detected equipment faults into maintenance tickets. A separate experiment compares ten-minute forecasts on real household electricity records.
+EnerSense AI monitors a simulated academic building, forecasts its next five seconds of demand and turns abnormal device readings into maintenance tickets. A separate experiment uses real household electricity records to test whether machine learning can beat a simple forecast that repeats the previous reading.
 
-![Campus dashboard with simulated load, forecasts and detected incidents](documentation/screenshots/dashboard.png)
+[Quick start](#quick-start) · [Incident walkthrough](#incident-walkthrough) · [Implementation strategy](#implementation-strategy) · [Results](#results) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
-## Run locally on Windows
+![Dashboard showing simulated campus load, the next five-second forecast and active detections](documentation/screenshots/dashboard.png)
 
-Install Python 3.13, Node.js 24 and npm 11. Clone the repository or extract its source ZIP. Open PowerShell at the project root.
+## Quick start
+
+Use **Windows PowerShell**, **Python 3.13**, **Node.js 24** and **npm 11**. The first setup needs internet access.
+
+- **Clone with Git** using an account with repository access, then run all four commands below.
+- **Already have the source?** Open PowerShell in the folder containing `setup.bat` and run the last two commands.
 
 ```powershell
+git clone https://github.com/Dharshank471/EnerSense-AI.git
+Set-Location EnerSense-AI
 .\setup.bat
 .\serve.bat
 ```
 
-Open [the compiled app](http://127.0.0.1:8080/app) and create the first administrator with a unique password of at least 12 characters. Stop with Ctrl+C. Each checkout has its own SQLite database.
+1. Wait for application startup and open [EnerSense AI](http://127.0.0.1:8080/app). The [health check](http://127.0.0.1:8080/health) should return `{"status":"ok"}`.
+2. On a trusted computer, create the first administrator account with a unique password of at least 12 characters. Each fresh installation has its own SQLite database.
+3. Open **Simulator**, select **Start simulator** and wait five seconds. **Dashboard** and **Live monitoring** will show the first readings.
 
-Setup installs locked dependencies, downloads and verifies the [UCI 374](https://doi.org/10.24432/C5VC8G) CSV if needed and builds the client. Internet access is required on first install. For offline data import see [dataset instructions](documentation/DATASET_INFORMATION.md). The repository contains scored results and the diagnostic tree, so you can run the demo without retraining.
+Keep the terminal open. Press **Ctrl+C** to stop the compiled app. On subsequent launches, run `.\serve.bat` from the project root.
 
-## Try an incident
+Setup installs the locked dependencies, verifies or downloads the UCI 374 source file and builds the React client. The repository includes the [forecast results and diagnostic tree](machine_learning/trained_models/results.json), so the demo runs without retraining.
 
-1. Open **Simulator**, start sampling and wait five seconds.
-2. Choose an AC and inject excessive power consumption.
-3. Open **Fault Detection** to see the classification, then **Maintenance** to claim the ticket.
-4. Restore the device while sampling continues. After a clear reading, resolve the ticket and download the PDF or Excel summary.
+## Incident walkthrough
 
-## How it works
+The default campus has **3 floors, 9 rooms and 53 devices**. Try this workflow with one air conditioner while the simulator is running.
+
+| Step | Action | What to verify |
+|---|---|---|
+| 1 | In **Simulator**, select an AC, choose **Excessive power consumption** and click **Inject fault**. | A 1,800 W unit draws 2.97 kW in this scenario. |
+| 2 | Open **Fault Detection** after the next sample. | The selected device is flagged. Its classification comes from measurements. |
+| 3 | In **Maintenance**, click **Claim**. | The ticket moves from **Open** to **In progress**. Repeated readings leave one ticket for this episode. |
+| 4 | In **Simulator**, choose **Restore device**. Keep sampling. | After a normal reading, the signal changes to **Cleared**. The ticket remains assigned. |
+| 5 | Return to **Maintenance**, click **Resolve**, then download the PDF or Excel file. | The report includes the resolved ticket and its owner. |
+
+**Why two states?** A normal measurement tells the system that the symptom has cleared. Resolving the ticket records that a person reviewed the incident. The assigned operator or an administrator can resolve a cleared ticket.
+
+## Implementation strategy
+
+The React and TypeScript client uses Recharts to visualize results from the FastAPI backend. SQLAlchemy stores operational records in SQLite.
+
+The application keeps three data paths separate. The campus simulator drives operations, residential records support forecasting research, and uploaded meter files are analyzed only for the current request.
 
 ```mermaid
-flowchart LR
-    SIM[Virtual campus] --> API[FastAPI]
-    API --> DB[(SQLite)]
-    API --> ML[Decision tree and load smoothing]
-    ML --> DB
-    DB --> API
-    API <-->|HTTP and WebSocket| UI[React and TypeScript]
-    HOME[UCI 374] --> ETL[Validation and time splits]
-    ETL --> TRAIN[Random Forest and XGBoost]
-    TRAIN --> SCORES[Forecast results]
-    EXT[UCI 235] --> CHECK[External evaluation]
-    TRAIN --> CHECK
-    CHECK --> SCORES
-    SCORES --> API
+flowchart TD
+    subgraph Campus["Simulated campus"]
+        Devices["Virtual devices"] --> Samples["Five-second readings"]
+        Samples --> Load["Building load forecast"]
+        Samples --> Tree["Fault classifier"]
+        Tree --> Tickets["Alerts and tickets"]
+        Samples --> DB[(SQLite)]
+        Load --> DB
+        Tickets --> DB
+    end
+    subgraph Research["Residential experiments"]
+        U374["UCI 374"] --> Prep["Validate and create lag features"]
+        Prep --> Models["Train and compare forecasts"]
+        Models --> Transfer["Evaluate frozen model"]
+        U235["UCI 235"] --> Transfer
+        Models --> Outputs["Saved results"]
+        Transfer --> Outputs
+    end
+    DB <--> API["FastAPI"]
+    Outputs --> API
+    CSV["Meter CSV"] --> Analysis["Temporary analysis"] --> API
+    API <-->|HTTP and WebSocket| UI["React dashboard"]
 ```
 
-| Component | Implementation |
-|---|---|
-| [Client](frontend/src) | React, TypeScript, Tailwind CSS and Recharts |
-| [Backend](backend/app) | FastAPI, SQLAlchemy, JWT sessions, Argon2 and role checks |
-| [Data engineering](data_engineering/pipelines/uci.py) | SHA-256 verification, interval checks and chronological splits |
-| [Models](machine_learning) | scikit-learn, XGBoost, simulated detector and external evaluation |
-| [Virtual sensors](iot_simulator/generator.py) | Scheduled devices, occupancy and six fault scenarios |
+### 1. Collect observations and forecast campus demand
 
-## Forecasting and validation
+The [simulator](iot_simulator/generator.py) uses room schedules, occupancy and equipment ratings. The [sampling service](backend/app/services/__init__.py) calculates active power in kW as `volts × amperes × power factor / 1,000` and interval energy in kWh as `kW × elapsed seconds / 3,600`. It stores UTC timestamps and applies Indian local time to operating schedules.
 
-![Energy forecast selector and observed versus predicted consumption](documentation/screenshots/forecast.png)
+The [campus forecaster](backend/app/services/campus.py) sums device power by building. It starts from the current reading, then applies exponential smoothing.
 
-| Experiment | Previous reading MAE | XGBoost correction MAE |
-|---|---:|---:|
-| UCI 374 appliances, 2,939 test examples | 26.72 Wh | 23.77 Wh |
-| [UCI 235](https://doi.org/10.24432/C58K54) whole house, 203,291 transfer examples | 45.04 Wh | 50.26 Wh |
-
-The first comparison is retrospective because the test period had already been inspected. The second home has a different target and no lighting input. Persistence performed better there. The decision tree scored 100% on controlled synthetic cases and 80.38% after perturbation. Physical building performance is unknown.
-
-**Dashboard** uses separate per-building exponential smoothing. **Energy Forecast** replays residential predictions. **Meter CSV** accepts regular timestamped power measurements for isolated analysis.
-
-## Development and tests
-
-Use one launch mode at a time. Run `start.bat` for [Vite](http://127.0.0.1:5173) and [API docs](http://127.0.0.1:8000/docs). Run `stop.bat` in a second terminal to stop development services.
-
-```powershell
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -m pytest -q
-npm.cmd --prefix frontend run build
+```text
+next load = 0.65 × current load + 0.35 × previous forecast
 ```
 
-The [GitHub Actions workflow](.github/workflows/verify.yml) runs setup, a dependency check and tests on Windows for pushes and pull requests. The optional Edge walkthrough runs with `.\.venv\Scripts\python.exe tests\browser_check.py`.
+A 4 kW observation and a 2 kW prior forecast yield **3.30 kW** for the next five seconds. The dashboard averages absolute errors for matched observations among the last 60 forecasts. After a gap, the estimate restarts from the new reading if it falls outside the two-second matching window.
 
-Run preprocessing in **Data Engineering** as an administrator or from PowerShell. These optional commands regenerate derived artifacts. Run validation after training to refresh the matching results. The external evaluation downloads UCI 235 on first use.
+### 2. Detect faults and manage incidents
+
+The [decision tree](machine_learning/fault_detection/features.py) uses voltage, load relative to rated power, temperature, repeated readings and off-schedule activity. It excludes the injected status label. The six scenarios cover excessive consumption, AC malfunction, offline sensors, stuck sensors, unexpected nighttime usage and high temperature.
+
+The service saves a new detection, alert and ticket in the same transaction as its readings. It keeps simulator commands separate from detected events so a prediction cannot trigger its own input. The [maintenance API](backend/app/routes/operations.py) checks assignment and signal clearance before resolution.
+
+### 3. Prepare historical data and train models
+
+| Stage | Implementation | Check |
+|---|---|---|
+| Ingest | [Bootstrap](scripts/bootstrap.py) verifies the original CSV against a known SHA-256 digest. | Existing raw files are preserved. |
+| Validate | [Pipeline](data_engineering/pipelines/uci.py) checks timestamps, missing values, finite measurements and nonnegative appliance energy. | 19,735 records at ten-minute intervals. |
+| Build features | Shift observations before computing lags and rolling means. Use the first 144 rows for one day of history. | No target-interval measurement enters its own forecast. |
+| Split | Keep examples in time order. | 13,713 training, 2,939 validation and 2,939 test examples. |
+| Select | [Training](machine_learning/train.py) compares persistence, Random Forest, direct XGBoost and XGBoost correction by validation MAE. | The correction model predicts the change from the previous reading. |
+| Evaluate | [Validation](machine_learning/evaluation/validate.py) applies the frozen model to another household and perturbs synthetic fault features. | Report transfer and noise sensitivity separately. |
+
+### 4. Analyze a meter export
+
+In **Meter CSV**, an administrator, building manager or maintenance engineer can upload a UTF-8 CSV of up to 2 MB. Include at least two increasing timestamps with explicit time zones, evenly spaced by at most one day, and nonnegative power in kW.
+
+```csv
+timestamp,power_kw
+2026-01-01T00:00:00Z,1.20
+2026-01-01T00:05:00Z,1.35
+2026-01-01T00:10:00Z,1.50
+```
+
+The [meter adapter](backend/app/routes/meters.py) holds each reading until the next timestamp. This example produces **0.2125 kWh** over ten minutes and a **1.50 kW** peak. Uploaded measurements stay out of training, simulation and ticket history.
+
+## Results
+
+**The correction model improved on persistence for the original home. Persistence performed better on the second home.** The two experiments measure different electrical loads.
+
+| UCI 374 appliance forecast | Validation MAE (Wh) | Test MAE (Wh) | Test RMSE (Wh) | Test R² |
+|---|---:|---:|---:|---:|
+| Previous reading | 25.78 | 26.72 | 66.79 | 0.461 |
+| Random Forest | 33.42 | 50.70 | 81.85 | 0.190 |
+| Direct XGBoost | 32.58 | 79.77 | 104.84 | −0.328 |
+| **XGBoost correction** | **23.08** | **23.77** | **61.27** | **0.546** |
+
+MAE measures average absolute error. RMSE gives more weight to large errors. Lower values are better for both. The correction reduced test MAE by about 11% relative to the previous reading. The team had already inspected this period before refining the model, so the comparison is retrospective. The experiment measured prediction error. Energy savings remain unverified.
+
+- **External household.** On 203,291 usable UCI 235 examples, persistence achieved **45.04 Wh MAE** and the frozen correction model achieved **50.26 Wh**. This home measures whole-house consumption and lacks the lighting input.
+- **Simulated fault detection.** Accuracy fell from **100%** on 6,636 controlled examples to **80.38%** after perturbing measurements and operating indicators. The false positive rate was **3.97%**. Physical equipment performance remains unknown.
+
+[Per-interval predictions](reports/uci_predictions.csv) · [Transfer and fault metrics](reports/validation.json) · [Dataset provenance](documentation/DATASET_INFORMATION.md)
+
+<details>
+<summary>View the historical forecast dashboard</summary>
+
+![Model selector and chart comparing observed and predicted appliance energy over the last 24 test hours](documentation/screenshots/forecast.png)
+
+</details>
+
+## Development
+
+Use one launch mode at a time. Both modes use the same local database.
+
+| Mode | Start | Application | Stop |
+|---|---|---|---|
+| Compiled demo | `.\serve.bat` | [App](http://127.0.0.1:8080/app) · [API docs](http://127.0.0.1:8080/docs) | Ctrl+C |
+| Development | `.\start.bat` | [Vite](http://127.0.0.1:5173) · [API docs](http://127.0.0.1:8000/docs) | `.\stop.bat` in another terminal |
+
+### Reproduce the experiments
+
+An administrator can select **Data Engineering → Run Pipeline** to create the splits and register the run. Model training is a separate step. To regenerate all outputs, close any open output CSVs and run these commands in order from the project root.
 
 ```powershell
 .\.venv\Scripts\python.exe -m data_engineering.pipelines.uci
@@ -86,10 +163,58 @@ Run preprocessing in **Data Engineering** as an administrator or from PowerShell
 .\.venv\Scripts\python.exe -m machine_learning.evaluation.validate
 ```
 
-## Configuration and documentation
+Training replaces the saved model artifacts and prediction replay. Validation downloads UCI 235 on first use and records the model digest. Rerun validation after each training run so the UI can verify that the scores match the model.
 
-Use a trusted local machine. The first user can claim the administrator account. Optionally copy `.env.example` to `.env` and set `TEAM`. The default signing key changes at restart. Keep secrets, raw inputs, private databases and backups out of Git.
+### Verify a change
 
-[Release and backup guide](documentation/RELEASE.md) · [Architecture](documentation/SYSTEM_ARCHITECTURE.md) · [Database](documentation/DATABASE_DESIGN.md) · [Dataset attribution and transformations](documentation/DATASET_INFORMATION.md)
+The [Windows workflow](.github/workflows/verify.yml) installs dependencies, verifies the primary dataset, builds the frontend and runs tests on pushes and pull requests. Run these checks locally after setup.
 
-UCI 374 is by Luis Candanedo. UCI 235 is by Georges Hebrail and Alice Berard. Both datasets are distributed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+```powershell
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -m pytest -q
+npm.cmd --prefix frontend run build
+```
+
+For an optional end-to-end check with Microsoft Edge, run `.\.venv\Scripts\python.exe tests\browser_check.py` after building. It uses a temporary database and browser profile on port 18673.
+
+### Where to make changes
+
+| Area | Start here | Keep this behavior covered |
+|---|---|---|
+| UI and live updates | [React client](frontend/src) · [FastAPI entry point](backend/app/main.py) | Sign-in, reconnects, mobile layout and role-specific actions |
+| Inventory and storage | [SQLAlchemy models](backend/app/models) · [Database design](documentation/DATABASE_DESIGN.md) | Foreign keys, migrations for existing tables and restart persistence |
+| Fault scenarios | [Simulator](iot_simulator/generator.py) · [Feature extraction](machine_learning/fault_detection/features.py) | Identical features during training and inference, with labels excluded |
+| Forecast experiments | [Training](machine_learning/train.py) · [Model tests](tests/test_models.py) | Chronological evaluation, baseline comparison and reproducible metrics |
+
+For a team change, branch from the latest `main`, add a regression test for the behavior you change and open a pull request. For model changes, include the baseline, split dates and validation metrics so reviewers can reproduce the comparison.
+
+## Deployment and access
+
+The application is designed for a trusted local computer with a single Uvicorn worker. All signed-in roles can inspect dashboards and download operational reports. Administrators create accounts and run preprocessing. Building managers edit inventory. Administrators, building managers and maintenance engineers can operate the simulator and claim tickets.
+
+Copy [`.env.example`](.env.example) to `.env` only if you need overrides. `TEAM` controls the displayed team name, `DATABASE_URL` selects the database and `JWT_SECRET` sets the signing key. The default key changes on restart. Keep credentials, databases, backups and raw uploads out of Git.
+
+Run `.\.venv\Scripts\python.exe -m scripts.backup` to create a checked SQLite snapshot. See the [release and recovery guide](documentation/RELEASE.md) for restoration steps.
+
+### Before a physical pilot
+
+1. Map meters to buildings and devices. Verify units, time zones, clock drift and missing intervals against calibrated readings.
+2. Reserve a future evaluation period before tuning. Compare each building with persistence and measure false alarms per device-day against technician-confirmed incidents.
+3. Run in observation mode first. Agree on alert ownership, retention and recovery procedures before connecting operational systems or exposing the app beyond loopback.
+
+## Troubleshooting
+
+| Symptom | Next step |
+|---|---|
+| Setup cannot fetch UCI 374 | Follow the [manual import instructions](documentation/DATASET_INFORMATION.md), then rerun `.\setup.bat`. |
+| Dashboard has no readings | Start the simulator and wait for a sample. Check `/health` on the active API port. |
+| A cleared device still has an open ticket | Claim the ticket, keep sampling until **Cleared** appears, then select **Resolve** as the owner or administrator. |
+| Validation is unavailable after training | Run `.\.venv\Scripts\python.exe -m machine_learning.evaluation.validate` to refresh the matching scores. |
+| A processed CSV is locked | Read `output_dir` in the pipeline result. The pipeline can publish a complete set in a separate run folder. |
+
+## Data credits
+
+- [Appliances Energy Prediction, UCI 374](https://doi.org/10.24432/C5VC8G) — Luis Candanedo.
+- [Individual Household Electric Power Consumption, UCI 235](https://doi.org/10.24432/C58K54) — Georges Hebrail and Alice Berard.
+
+Both datasets use [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [data transformations](documentation/DATASET_INFORMATION.md) and [system architecture](documentation/SYSTEM_ARCHITECTURE.md) for implementation details.
