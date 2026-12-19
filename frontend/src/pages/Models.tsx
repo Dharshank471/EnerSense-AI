@@ -1,14 +1,9 @@
 ﻿import { useEffect, useState } from "react";
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  ResponsiveContainer,
-  Tooltip,
-  CartesianGrid,
-  Legend,
-} from "recharts";
+import Trend from "../charts/Trend";
+import { Badge, utc, locationOf, type Row } from "../components/Data";
+
+import { Evaluation } from "../components/Evaluation";
+import { moveRow, TriageHelp } from "../components/Triage";
 import { api } from "../services/api";
 
 function useReport<T>(path: string, tick?: string) {
@@ -53,10 +48,10 @@ export function Forecast() {
   return (
     <>
       <section>
-        <header>
+        <header className="filter-bar">
           <div>
             <small>10-MINUTE FORECAST · UCI APPLIANCES</small>
-            <h1>{d.next_wh[model].toFixed(1)} Wh</h1>
+            <h2 className="forecast-value">{d.next_wh[model].toFixed(1)} Wh</h2>
             <p>Next interval after the historical series · {d.next_time}</p>
           </div>
           <select
@@ -77,43 +72,25 @@ export function Forecast() {
       <section>
         <h2>Actual vs predicted energy</h2>
         <p>
-          Final 24 hours of test data · Each forecast uses the previous observed
-          intervals.
+          Each forecast uses earlier observations. The split selector below only
+          changes the score table.
         </p>
-        <ResponsiveContainer width="100%" height={295}>
-          <LineChart data={d.replay}>
-            <CartesianGrid vertical={false} stroke="#283950" />
-            <XAxis
-              minTickGap={30}
-              dataKey="date"
-              tickFormatter={(v) => v.slice(11, 16)}
-            />
-            <YAxis width={55} unit=" Wh" />
-            <Tooltip
-              labelFormatter={(v) => String(v).replace("T", " ").slice(0, 16)}
-              contentStyle={{ background: "#0d182a" }}
-            />
-            <Legend />
-            <Line
-              dataKey="actual"
-              name="Observed"
-              stroke="#2ddcf9"
-              dot={false}
-              strokeWidth={2}
-              isAnimationActive={false}
-            />
-            <Line
-              dataKey={model}
-              stroke="#ffb758"
-              dot={false}
-              strokeWidth={2}
-              isAnimationActive={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <Trend
+          source="UCI Research"
+          window="UCI 374 · Last 24 test hours · 10 min intervals"
+          data={d.replay}
+          axis="date"
+          actual="actual"
+          name="Observed"
+          prediction={model}
+          unit="Wh"
+          tick={(v) => v.slice(11, 16)}
+          label={(v) => String(v).replace("T", " ").slice(0, 16)}
+          height={275}
+        />
       </section>
       <section>
-        <header>
+        <header className="filter-bar">
           <h2>Model comparison</h2>
           <select
             aria-label="Evaluation split"
@@ -131,28 +108,15 @@ export function Forecast() {
           {d.validation_rows.toLocaleString()} validation rows ·{" "}
           {d.test_rows.toLocaleString()} test rows
         </p>
-        <div className="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>Method</th>
-                <th>MAE (Wh)</th>
-                <th>RMSE (Wh)</th>
-                <th>R²</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(d[split]).map(([key, s]) => (
-                <tr key={key}>
-                  <td>{key}</td>
-                  <td>{s.mae.toFixed(2)}</td>
-                  <td>{s.rmse.toFixed(2)}</td>
-                  <td>{s.r2.toFixed(3)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <Evaluation
+          scores={d[split]}
+          baseline="Previous interval"
+          selected={model}
+          onSelect={choose}
+          window={
+            "UCI 374 · " + (split === "test" ? "Test" : "Validation") + " split"
+          }
+        />
         <p>
           Lower errors are better. A negative R² means higher squared error than
           predicting the evaluation period’s mean.
@@ -177,7 +141,15 @@ type DetectorData = {
   test_rows: number;
   metrics: Record<string, number | Record<string, number>>;
 };
-export function Detections({ tick }: { tick?: string }) {
+export function Detections({
+  tick,
+  data,
+  review,
+}: {
+  tick?: string;
+  data: Row;
+  review: (id: number) => void;
+}) {
   const { data: d, error } = useReport<DetectorData>("ml/detections", tick);
   const [only, filter] = useState(false);
   if (error || !d)
@@ -187,12 +159,12 @@ export function Detections({ tick }: { tick?: string }) {
   return (
     <>
       <section>
-        <header>
+        <header className="filter-bar">
           <div>
             <small>SIMULATED DEVICE DIAGNOSTICS</small>
-            <h1 className={faults.length ? "bad" : ""}>
+            <h2 className={faults.length ? "bad" : ""}>
               {faults.length} flagged / {d.rows.length} devices
-            </h1>
+            </h2>
           </div>
           <button className="secondary" onClick={() => filter(!only)}>
             {only ? "Show all devices" : "Show flagged only"}
@@ -203,6 +175,7 @@ export function Detections({ tick }: { tick?: string }) {
           rated load, temperature, repeated readings and operating schedules.
           Simulator labels are excluded.
         </p>
+        <TriageHelp />
         {!rows.length ? (
           <p>
             {d.rows.length
@@ -211,36 +184,50 @@ export function Detections({ tick }: { tick?: string }) {
           </p>
         ) : (
           <div className="scroll">
-            <table>
+            <table className="signals">
               <thead>
                 <tr>
                   {[
                     "Device",
-                    "Room",
+                    "Location",
                     "Classification",
                     "Power (kW)",
                     "V",
                     "°C",
-                    "Sample time",
+                    "Sample (UTC)",
+                    "Review",
                   ].map((k) => (
                     <th key={k}>{k}</th>
                   ))}
                 </tr>
               </thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
+              <tbody onKeyDown={moveRow}>
+                {rows.map((r, i) => (
+                  <tr key={r.id} tabIndex={i === 0 ? 0 : -1}>
                     <td>
                       #{r.id} {r.name}
                     </td>
-                    <td>{r.room}</td>
+                    <td>
+                      {locationOf(data, r.id).building?.name}
+                      <br />
+                      {r.floor} · {r.room}
+                    </td>
                     <td className={r.label === "Normal" ? "good" : "bad"}>
-                      {r.label}
+                      <Badge>{r.label}</Badge>
                     </td>
                     <td>{r.power_kw.toFixed(3)}</td>
                     <td>{r.voltage.toFixed(1)}</td>
                     <td>{r.temperature.toFixed(1)}</td>
-                    <td>{new Date(r.timestamp).toLocaleString()}</td>
+                    <td>{utc(r.timestamp)}</td>
+                    <td>
+                      {r.label === "Normal" ? (
+                        "—"
+                      ) : (
+                        <button className="link" onClick={() => review(r.id)}>
+                          Review tickets
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -261,7 +248,7 @@ export function Detections({ tick }: { tick?: string }) {
           off-schedule load and stuck readings require a preceding sample.
         </p>
         <div className="scroll">
-          <table>
+          <table className="metrics">
             <thead>
               <tr>
                 <th>Class</th>

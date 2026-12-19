@@ -6,9 +6,9 @@
 
 EnerSense AI monitors a simulated academic building, forecasts its next five seconds of demand and turns abnormal device readings into maintenance tickets. A separate experiment uses real household electricity records to test whether machine learning can beat a simple forecast that repeats the previous reading.
 
-[Quick start](#quick-start) · [Incident walkthrough](#incident-walkthrough) · [Implementation strategy](#implementation-strategy) · [Results](#results) · [Development](#development) · [Troubleshooting](#troubleshooting)
+[Quick start](#quick-start) · [Workspace tour](#workspace-tour) · [Incident walkthrough](#incident-walkthrough) · [Implementation strategy](#implementation-strategy) · [Results](#results) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
-![Dashboard showing simulated campus load, the next five-second forecast and active detections](documentation/screenshots/dashboard.png)
+![Campus dashboard with the live power trace, active and rated kW for nine rooms, a five-second forecast and maintenance activity](documentation/screenshots/dashboard.png)
 
 ## Quick start
 
@@ -26,11 +26,41 @@ Set-Location EnerSense-AI
 
 1. Wait for application startup and open [EnerSense AI](http://127.0.0.1:8080/app). The [health check](http://127.0.0.1:8080/health) should return `{"status":"ok"}`.
 2. On a trusted computer, create the first administrator account with a unique password of at least 12 characters. Each fresh installation has its own SQLite database.
-3. Open **Simulator**, select **Start simulator** and wait five seconds. **Dashboard** and **Live monitoring** will show the first readings.
+3. Open **Campus → Simulator**, select **Start simulator** and wait five seconds. **Dashboard** and **Live monitoring** will show the first readings.
 
 Keep the terminal open. Press **Ctrl+C** to stop the compiled app. On subsequent launches, run `.\serve.bat` from the project root.
 
 Setup installs the locked dependencies, verifies or downloads the UCI 374 source file and builds the React client. The repository includes the [forecast results and diagnostic tree](machine_learning/trained_models/results.json), so the demo runs without retraining.
+
+<details>
+<summary>First launch and returning users</summary>
+
+| Create the first administrator | Sign in with a local account |
+|---|---|
+| ![First administrator setup](documentation/screenshots/setup.png) | ![EnerSense AI sign-in page with the campus illustration](documentation/screenshots/login.png) |
+
+</details>
+
+## Workspace tour
+
+| Workspace | What you can do |
+|---|---|
+| **Campus** | Compare active power with equipment ratings across three floors. Select a room, then a device to inspect its latest readings. |
+| **Operations** | Review flagged devices, claim tickets, check signal clearance and download PDF or Excel reports. |
+| **Research** | Compare models with persistence, inspect UCI data, review external validation and analyze a meter export. |
+| **Inventory** | Browse buildings, floors, rooms and devices. Administrators and building managers can edit the inventory. |
+
+The **Campus Sim** chart holds up to 60 recent samples. The forecast overlay includes predictions received during the current browser session. Reports cover all buildings, lifetime energy, the full ticket history and UCI 374 test scores, regardless of screen filters.
+
+<details>
+<summary>Inspect a room, switch to dark mode or check the dashboard on a phone</summary>
+
+![Room drawer listing equipment, active and rated power and links to live readings](documentation/screenshots/room.png)
+
+<a href="documentation/screenshots/dark.png"><img src="documentation/screenshots/dark.png" width="76%" alt="Campus load and fault register in dark mode"></a>
+<a href="documentation/screenshots/mobile.png"><img src="documentation/screenshots/mobile.png" width="21%" alt="Power trend and floor register on a phone"></a>
+
+</details>
 
 ## Incident walkthrough
 
@@ -39,12 +69,16 @@ The default campus has **3 floors, 9 rooms and 53 devices**. Try this workflow w
 | Step | Action | What to verify |
 |---|---|---|
 | 1 | In **Simulator**, select an AC, choose **Excessive power consumption** and click **Inject fault**. | A 1,800 W unit draws 2.97 kW in this scenario. |
-| 2 | Open **Fault Detection** after the next sample. | The selected device is flagged. Its classification comes from measurements. |
+| 2 | Open **Operations → Fault Detection** after the next sample. Select **Review tickets** on the flagged row. | Maintenance opens with the device filter applied. |
 | 3 | In **Maintenance**, click **Claim**. | The ticket moves from **Open** to **In progress**. Repeated readings leave one ticket for this episode. |
 | 4 | In **Simulator**, choose **Restore device**. Keep sampling. | After a normal reading, the signal changes to **Cleared**. The ticket remains assigned. |
 | 5 | Return to **Maintenance**, click **Resolve**, then download the PDF or Excel file. | The report includes the resolved ticket and its owner. |
 
 **Why two states?** A normal measurement tells the system that the symptom has cleared. Resolving the ticket records that a person reviewed the incident. The assigned operator or an administrator can resolve a cleared ticket.
+
+![Maintenance queue showing active, cleared and resolved incidents with the four stages of ticket progress](documentation/screenshots/maintenance.png)
+
+Use **↑** and **↓** to scan focused table rows, **Home** and **End** to jump to the first or last row, and **Tab** to reach available actions.
 
 ## Implementation strategy
 
@@ -73,7 +107,9 @@ flowchart TD
     end
     DB <--> API["FastAPI"]
     Outputs --> API
-    CSV["Meter CSV"] --> Analysis["Temporary analysis"] --> API
+    CSV["Meter CSV"] --> Review["Local file validation and preview"]
+    Review -->|Confirmed upload| API
+    API --> Analysis["Request-only meter analysis"]
     API <-->|HTTP and WebSocket| UI["React dashboard"]
 ```
 
@@ -106,9 +142,24 @@ The service saves a new detection, alert and ticket in the same transaction as i
 | Select | [Training](machine_learning/train.py) compares persistence, Random Forest, direct XGBoost and XGBoost correction by validation MAE. | The correction model predicts the change from the previous reading. |
 | Evaluate | [Validation](machine_learning/evaluation/validate.py) applies the frozen model to another household and perturbs synthetic fault features. | Report transfer and noise sensitivity separately. |
 
+<details>
+<summary>View the UCI 374 data checks and chronological splits</summary>
+
+![Data Engineering showing source quality, daily appliance energy and the training, validation and test periods](documentation/screenshots/engineering.png)
+
+</details>
+
 ### 4. Analyze a meter export
 
-In **Meter CSV**, an administrator, building manager or maintenance engineer can upload a UTF-8 CSV of up to 2 MB. Include at least two increasing timestamps with explicit time zones, evenly spaced by at most one day, and nonnegative power in kW.
+In **Research → Meter CSV**, an administrator, building manager or maintenance engineer can measure peak demand in kW and total energy in kWh. Choose a UTF-8 file with at least two readings. Each timestamp needs a UTC offset or `Z`.
+
+1. **Inspect locally.** The [browser worker](frontend/src/services/meter.worker.ts) checks the file before sending anything. Above 512,000 bytes, or when a schema or interval needs correction, it tries to prepare a two-column copy in memory.
+2. **Review the selection.** Compare size, row count, interval, peak and energy. The [converter](frontend/src/services/meter.ts) maps common column names, drops invalid power rows, normalizes timestamps to UTC and combines simultaneous readings from distinct device IDs. Time-weighted resampling can reduce short peaks. Check the preview before continuing.
+3. **Save or upload.** Save a separate trimmed CSV locally or confirm the selected upload. The API accepts up to 2,000,000 bytes, with nonnegative power and regular intervals of at most one day. Peak and energy cover the entire upload. The response chart shows the last 144 samples at most.
+
+![Local Meter CSV review showing the size reduction, five-minute cadence and power profile for a simulated week](documentation/screenshots/meter.png)
+
+The screenshot uses a simulated file with three devices per timestamp. The browser combined 6,048 device readings into 2,016 five-minute observations. You can also try this small file.
 
 ```csv
 timestamp,power_kw
@@ -121,7 +172,7 @@ The [meter adapter](backend/app/routes/meters.py) holds each reading until the n
 
 ## Results
 
-**The correction model improved on persistence for the original home. Persistence performed better on the second home.** The two experiments measure different electrical loads.
+**The correction model lowered test MAE by 2.95 Wh on UCI 374. Persistence led by 5.22 Wh on UCI 235.** The two homes measure different electrical loads. In **Research → Energy Forecast**, select a method to change the replay and compare signed differences against the previous reading.
 
 | UCI 374 appliance forecast | Validation MAE (Wh) | Test MAE (Wh) | Test RMSE (Wh) | Test R² |
 |---|---:|---:|---:|---:|
@@ -138,9 +189,11 @@ MAE measures average absolute error. RMSE gives more weight to large errors. Low
 [Per-interval predictions](reports/uci_predictions.csv) · [Transfer and fault metrics](reports/validation.json) · [Dataset provenance](documentation/DATASET_INFORMATION.md)
 
 <details>
-<summary>View the historical forecast dashboard</summary>
+<summary>Compare the UCI 374 test replay with the external UCI 235 evaluation</summary>
 
-![Model selector and chart comparing observed and predicted appliance energy over the last 24 test hours](documentation/screenshots/forecast.png)
+![UCI 374 forecast replay with MAE, RMSE, R² and differences from persistence](documentation/screenshots/forecast.png)
+
+![UCI 235 validation showing lower error for persistence and the separate simulated fault stress test](documentation/screenshots/validation.png)
 
 </details>
 
@@ -155,7 +208,7 @@ Use one launch mode at a time. Both modes use the same local database.
 
 ### Reproduce the experiments
 
-An administrator can select **Data Engineering → Run Pipeline** to create the splits and register the run. Model training is a separate step. To regenerate all outputs, close any open output CSVs and run these commands in order from the project root.
+An administrator can select **Research → Data Engineering → Run Pipeline** to create the splits and register the run. Model training is a separate step. To regenerate all outputs, close any open output CSVs and run these commands in order from the project root.
 
 ```powershell
 .\.venv\Scripts\python.exe -m data_engineering.pipelines.uci
@@ -172,10 +225,11 @@ The [Windows workflow](.github/workflows/verify.yml) installs dependencies, veri
 ```powershell
 .\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe -m pytest -q
+node --test frontend/src/services/meter.test.mjs
 npm.cmd --prefix frontend run build
 ```
 
-For an optional end-to-end check with Microsoft Edge, run `.\.venv\Scripts\python.exe tests\browser_check.py` after building. It uses a temporary database and browser profile on port 18673.
+For an optional end-to-end check with Microsoft Edge, run `.\.venv\Scripts\python.exe tests\browser_check.py` after building. It uses a temporary database and browser profile on port 18673. See the [frontend verification notes](frontend/src/VERIFICATION.md) for upload, keyboard and reconnect checks.
 
 ### Where to make changes
 

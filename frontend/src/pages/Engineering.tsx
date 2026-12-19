@@ -1,13 +1,8 @@
 ﻿import { useState, useEffect } from "react";
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import Trend from "../charts/Trend";
+import { Badge, utc } from "../components/Data";
+import { Scope } from "../components/Scope";
+
 import { Play, RefreshCw } from "lucide-react";
 import { api } from "../services/api";
 
@@ -41,7 +36,7 @@ type Snapshot = {
     finished: string | null;
   }[];
 };
-const colors = ["#27d6ef", "#518aff", "#b391ff"];
+const colors = ["var(--actual)", "var(--predicted)", "var(--secondary)"];
 const count = (v: number) => v.toLocaleString("en-US");
 export default function Engineering({ admin }: { admin: boolean }) {
   const [data, setData] = useState<Snapshot>(),
@@ -112,6 +107,19 @@ export default function Engineering({ admin }: { admin: boolean }) {
           Residential measurements at 10-minute intervals. The building
           simulator uses a separate dataset.
         </p>
+        <ol className="pipeline">
+          {[
+            "Verify source",
+            "Validate intervals",
+            "Build features",
+            "Split by time",
+          ].map((stage, i) => (
+            <li key={stage}>
+              <span>0{i + 1}</span>
+              {stage}
+            </li>
+          ))}
+        </ol>
         {!admin && <p>Only administrators can run the pipeline.</p>}
         {busy && (
           <p role="status">
@@ -165,28 +173,18 @@ export default function Engineering({ admin }: { admin: boolean }) {
                 ))}
               </select>
             </header>
-            <ResponsiveContainer width="100%" height={240}>
-              <AreaChart
-                data={raw.daily.filter((d) => d.date.startsWith(month))}
-              >
-                <CartesianGrid vertical={false} stroke="#25374b" />
-                <XAxis
-                  dataKey="date"
-                  minTickGap={30}
-                  tickFormatter={(v) => v.slice(5)}
-                />
-                <YAxis width={35} />
-                <Tooltip contentStyle={{ background: "#102039" }} />
-                <Area
-                  dataKey="kWh"
-                  stroke="#26dcff"
-                  fill="#1478ff"
-                  fillOpacity={0.2}
-                  strokeWidth={2}
-                  isAnimationActive={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
+            <Trend
+              source="UCI Research"
+              window={
+                "UCI 374 · Daily totals · " + (month || "All available dates")
+              }
+              data={raw.daily.filter((d) => d.date.startsWith(month))}
+              actual="kWh"
+              name="Appliance energy"
+              unit="kWh"
+              axis="date"
+              tick={(v) => v.slice(5)}
+            />
           </section>
         </>
       )}
@@ -200,13 +198,17 @@ export default function Engineering({ admin }: { admin: boolean }) {
           </p>
         ) : (
           <>
+            <Scope
+              source="UCI Research"
+              window="UCI 374 · All chronological splits after warm-up"
+            />
             <p>
               Run #{report.run_id} · {count(total)} examples after{" "}
               {report.warmup} warm-up rows · {report.step_minutes}-minute
               forecast
             </p>
             <div
-              className="flex overflow-hidden rounded-lg h-4"
+              className="flex overflow-hidden h-3"
               aria-label="Chronological dataset distribution"
             >
               {splits.map(([name, s], i) => (
@@ -220,7 +222,7 @@ export default function Engineering({ admin }: { admin: boolean }) {
               ))}
             </div>
             <div className="scroll">
-              <table>
+              <table className="splits">
                 <thead>
                   <tr>
                     <th>Split</th>
@@ -263,7 +265,7 @@ export default function Engineering({ admin }: { admin: boolean }) {
             and lights in Wh, temperatures in °C and humidity in %
           </p>
           <div className="scroll">
-            <table>
+            <table className="metrics">
               <thead>
                 <tr>
                   {Object.keys(raw.preview[0]).map((k) => (
@@ -290,7 +292,7 @@ export default function Engineering({ admin }: { admin: boolean }) {
       )}
       <section>
         <h2>Pipeline history</h2>
-        <p>Latest first · Local time</p>
+        <p>Latest first · UTC</p>
         <div className="scroll">
           <table>
             <thead>
@@ -314,12 +316,20 @@ export default function Engineering({ admin }: { admin: boolean }) {
                           : ""
                     }
                   >
-                    {r.status}
+                    <Badge
+                      tone={
+                        r.status === "completed"
+                          ? "good"
+                          : r.status === "failed"
+                            ? "bad"
+                            : "neutral"
+                      }
+                    >
+                      {r.status}
+                    </Badge>
                   </td>
-                  <td>{new Date(r.started).toLocaleString()}</td>
-                  <td>
-                    {r.finished ? new Date(r.finished).toLocaleString() : "—"}
-                  </td>
+                  <td>{utc(r.started)}</td>
+                  <td>{r.finished ? utc(r.finished) : "—"}</td>
                 </tr>
               ))}
             </tbody>

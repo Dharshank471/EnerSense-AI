@@ -18,12 +18,15 @@ datasets/**/*.csv
 /reports/*.pdf
 /reports/*.pptx
 /reports/*.zip
+/reports/EnerSense_AI_Professional_UI_v2/
 /documentation/ACADEMIC_REPORT.md
 /documentation/requirements.txt
 /scripts/submission.py
 /scripts/review.py
 
 # Local output, private configurations and development tools
+/frontend/src/exports/*.csv
+/documentation/screenshots/before-*.png
 /datasets/processed/*
 !/datasets/processed/.gitkeep
 /datasets/raw/*
