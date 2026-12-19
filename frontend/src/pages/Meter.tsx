@@ -2,13 +2,14 @@ import { useState, useEffect, useRef } from "react";
 import { FileUp, ArrowRight, Download } from "lucide-react";
 import {
   reasons,
+  startInspection,
   TARGET,
   type Inspection,
   type Reason,
   type Summary,
 } from "../services/meter";
 import { Scope } from "../components/Scope";
-import { utc } from "../components/Data";
+import { ist } from "../services/time";
 import Trend from "../charts/Trend";
 
 type Analysis = {
@@ -34,8 +35,10 @@ function reason(code: string) {
 }
 function PowerProfile({
   profile,
+  uci,
 }: {
   profile: NonNullable<Summary["profile"]>;
+  uci?: Inspection["uci"];
 }) {
   const { peak, ranges, start, end } = profile;
   const y = (v: number) => 46 - (42 * v) / (peak || 1);
@@ -44,8 +47,12 @@ function PowerProfile({
     <figure className="meter-trace">
       <figcaption>
         <Scope
-          source="Meter CSV"
-          window="Local preview · Entire selection · Min–max power (kW)"
+          source={uci ? "UCI Research" : "Meter CSV"}
+          window={
+            uci
+              ? "UCI 374 · Full series · 10-minute average power (kW)"
+              : "Local preview · Entire selection · Min–max power (kW)"
+          }
         />
         <span>
           Peak <code>{peak.toFixed(3)} kW</code>
@@ -55,7 +62,7 @@ function PowerProfile({
         viewBox="0 0 600 50"
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Power ranges across ${ranges.length} groups from ${utc(start)} to ${utc(end)} UTC. Peak ${peak.toFixed(3)} kW.`}
+        aria-label={`Power ranges across ${ranges.length} groups from ${ist(start)} to ${ist(end)} IST. Peak ${peak.toFixed(3)} kW.`}
       >
         <path
           d="M0 4H600 M0 25H600 M0 46H600"
@@ -84,8 +91,8 @@ function PowerProfile({
         ))}
       </svg>
       <div>
-        <time>{utc(start)} UTC</time>
-        <time>{utc(end)} UTC</time>
+        <time>{ist(start)} IST</time>
+        <time>{ist(end)} IST</time>
       </div>
     </figure>
   );
@@ -119,24 +126,21 @@ export function Meter() {
   }
   useEffect(() => {
     if (!source) return;
-    const worker = new Worker(
-      new URL("../services/meter.worker.ts", import.meta.url),
-      { type: "module" },
+    return startInspection(
+      source,
+      () =>
+        new Worker(new URL("../services/meter.worker.ts", import.meta.url), {
+          type: "module",
+        }),
+      (result) => {
+        if ("error" in result) {
+          fail(result.error);
+          return;
+        }
+        setInspection(result.inspection);
+        reduce(!!result.inspection.trimmed);
+      },
     );
-    worker.onmessage = ({ data }) => {
-      if (data.error) fail(data.error);
-      else {
-        setInspection(data.inspection);
-        reduce(!!data.inspection.trimmed);
-      }
-      worker.terminate();
-    };
-    worker.onerror = () => {
-      fail("Could not inspect this file. Choose a smaller UTF-8 CSV.");
-      worker.terminate();
-    };
-    worker.postMessage(source);
-    return () => worker.terminate();
   }, [source]);
   const selected = reduced ? inspection?.trimmed : inspection?.original;
   const file = reduced ? inspection?.trimmed?.file : source;
@@ -169,6 +173,7 @@ export function Meter() {
     }
   }
   const copy = inspection?.trimmed;
+  const uci = inspection?.uci;
   return (
     <>
       <section className="meter-import">
@@ -200,9 +205,9 @@ export function Meter() {
           />
           <h2>Measure peak demand and energy use</h2>
           <p>
-            Drop a meter export here to find peak power (kW) and total energy
-            (kWh). Analysis stays separate from campus readings, model training
-            and reports.
+            Choose a meter export or a processed UCI 374 file (clean, train,
+            validation or test). Analysis stays separate from campus readings,
+            model training and reports.
           </p>
           <label className="file-pick">
             <FileUp />
@@ -236,13 +241,14 @@ export function Meter() {
           <h3>Example · UTF-8 CSV</h3>
           <pre className="scroll">
             {
-              "timestamp,power_kw\n2026-01-01T00:00:00Z,1.20\n2026-01-01T00:05:00Z,1.35"
+              "timestamp,power_kw\n2026-01-01T05:30:00+05:30,1.20\n2026-01-01T05:35:00+05:30,1.35"
             }
           </pre>
           <p>
-            Use Z or a UTC offset and regular intervals up to one day. A column
-            named power is read as kW. Above {bytes(TARGET)}, the browser
-            prepares a smaller copy in memory. Upload limit 2 MB.
+            Use +05:30 for IST, Z or another explicit offset. Intervals must be
+            regular and at most one day. A column named power is read as kW.
+            Large files are reduced locally toward {bytes(TARGET)}. The 2 MB
+            limit applies to the upload.
           </p>
         </div>
       </section>
@@ -267,6 +273,15 @@ export function Meter() {
               ))}
             </div>
           </header>
+          {uci && (
+            <p role="status">
+              <strong>UCI 374 · {uci.column}</strong> · Each row gives Wh over
+              10 minutes. The copy uses average kW and one extra timestamp to
+              include the last interval.{" "}
+              {uci.unzoned &&
+                "Replay treats unzoned source times as UTC and displays them in IST."}
+            </p>
+          )}
           <div className="projection" aria-live="polite">
             <div>
               <b>
@@ -318,12 +333,13 @@ export function Meter() {
             </div>
           </div>
           {selected.profile && !result && (
-            <PowerProfile profile={selected.profile} />
+            <PowerProfile profile={selected.profile} uci={uci} />
           )}
           {copy && (
             <>
               <p>
-                Full trimmed series · UTC and kW only. Original file unchanged.{" "}
+                Trimmed file in UTC and kW · Preview in IST. Original file
+                unchanged.{" "}
                 {inspection.dropped > 0 &&
                   `Dropped ${inspection.dropped} invalid rows. `}
                 {inspection.duplicates > 0 &&
@@ -382,16 +398,18 @@ export function Meter() {
       {result && (
         <section>
           <h2>
-            {result.samples.toLocaleString()} observations · {result.interval} s
-            apart
+            {result.samples.toLocaleString()}{" "}
+            {uci ? "timestamps" : "observations"} · {result.interval} s apart
           </h2>
           <p>
-            {utc(result.start)} to {utc(result.end)} UTC
+            {ist(result.start)} to {ist(result.end)} IST
           </p>
           <div className="projection">
             <div>
               <b>{result.peak.toFixed(3)} kW</b>
-              <p>Peak · Entire upload</p>
+              <p>
+                {uci ? "Highest 10-minute average" : "Peak"} · Entire upload
+              </p>
             </div>
             <div>
               <b>{result.energy.toFixed(4)} kWh</b>
@@ -399,21 +417,21 @@ export function Meter() {
             </div>
           </div>
           <Trend
-            source="Meter CSV"
+            source={uci ? "UCI Research" : "Meter CSV"}
             window={
-              "Last " +
+              (uci ? "UCI 374 · Meter CSV · Last " : "Last ") +
               result.preview.length +
               " of " +
               result.samples +
-              " uploaded samples · UTC"
+              " uploaded samples · IST"
             }
             data={result.preview}
             actual="kw"
             name="Meter power"
             unit="kW"
             axis="timestamp"
-            tick={(v) => v.slice(11, 19)}
-            label={(v) => utc(v) + " UTC"}
+            tick={(v) => ist(v).slice(11)}
+            label={(v) => ist(v) + " IST"}
           />
         </section>
       )}

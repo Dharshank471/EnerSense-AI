@@ -1,8 +1,19 @@
-EnerSense AI | Team copy
-Extract the ZIP first. Open the extracted folder in PowerShell.
-Install Python 3.13 and Node.js 24 with npm on Windows.
-Run .\setup.bat once with internet access, then .\serve.bat
-Open http://127.0.0.1:8080/app and create your own administrator account.
-Keep the terminal open. Stop with Ctrl+C.
-Each copy has its own local database. Do not share passwords.
-Read documentation/VIVA.md for practice questions.
+EnerSense AI | Start here
+
+Open the project root in VS Code. It contains frontend, backend and serve.bat.
+On the project computer this is SmartBuildingProject. Keep reports for outputs.
+Extract a team ZIP into a separate folder outside any existing installation.
+
+1. On a new computer, install Python 3.13 and Node.js 24 with npm.
+2. For a fresh installation, run .\setup.bat once with internet access.
+3. Run .\serve.bat from the root and open http://127.0.0.1:8080/app
+4. Create the first administrator on a new database or sign in to an existing one.
+5. In Campus, open Simulator and start sampling. Wait five seconds.
+
+Keep the terminal open. Stop with Ctrl+C before switching launch modes.
+Each installation uses its own accounts. Keep databases and passwords private.
+
+README.md                  Project map and troubleshooting
+frontend/exports/           Local meter files ready for upload
+documentation/screenshots/ Current screens
+documentation/VIVA.md      Practice questions

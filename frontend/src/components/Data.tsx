@@ -1,4 +1,5 @@
 import { moveRow, TriageHelp } from "./Triage";
+import { ist } from "../services/time";
 import { useState, type ReactNode } from "react";
 import {
   ChevronLeft,
@@ -9,12 +10,6 @@ import {
 } from "lucide-react";
 
 export type Row = Record<string, any>;
-export function utc(t: string | number) {
-  const date = new Date(
-    typeof t === "string" && !/(Z|[+-]\d\d:\d\d)$/.test(t) ? t + "Z" : t,
-  );
-  return date.toISOString().slice(0, 19).replace("T", " ");
-}
 export function locationOf(data: Row, id: number) {
   const device = data.devices.find((d: Row) => d.id === id);
   const room = data.rooms.find((r: Row) => r.id === device?.room_id);
@@ -56,7 +51,7 @@ export function Readings({
     ["temperature", "°C"],
     ["humidity", "RH %"],
     ["occupancy", "People"],
-    ["timestamp", "Sample (UTC)"],
+    ["timestamp", "Sample (IST)"],
   ];
   const list = rows.map((r): Row => {
     const { room, device } = locationOf(data, r.device_id);
@@ -143,7 +138,7 @@ export function Readings({
                     {n.toFixed(i < 2 ? 4 : 2)}
                   </td>
                 ))}
-                <td>{utc(r.timestamp)}</td>
+                <td>{ist(r.timestamp)}</td>
               </tr>
             ))}
           </tbody>

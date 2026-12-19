@@ -1,6 +1,7 @@
 ﻿import { useEffect, useState } from "react";
 import Trend from "../charts/Trend";
-import { Badge, utc, locationOf, type Row } from "../components/Data";
+import { Badge, locationOf, type Row } from "../components/Data";
+import { ist } from "../services/time";
 
 import { Evaluation } from "../components/Evaluation";
 import { moveRow, TriageHelp } from "../components/Triage";
@@ -52,7 +53,9 @@ export function Forecast() {
           <div>
             <small>10-MINUTE FORECAST · UCI APPLIANCES</small>
             <h2 className="forecast-value">{d.next_wh[model].toFixed(1)} Wh</h2>
-            <p>Next interval after the historical series · {d.next_time}</p>
+            <p>
+              Next interval after the historical series · {ist(d.next_time)} IST
+            </p>
           </div>
           <select
             aria-label="Forecast model"
@@ -72,20 +75,21 @@ export function Forecast() {
       <section>
         <h2>Actual vs predicted energy</h2>
         <p>
-          Each forecast uses earlier observations. The split selector below only
-          changes the score table.
+          Each forecast uses earlier observations. Replay treats unzoned source
+          times as UTC and displays them in IST. The split selector changes only
+          the score table.
         </p>
         <Trend
           source="UCI Research"
-          window="UCI 374 · Last 24 test hours · 10 min intervals"
+          window="UCI 374 · Last 24 test hours · 10 min intervals · IST"
           data={d.replay}
           axis="date"
           actual="actual"
           name="Observed"
           prediction={model}
           unit="Wh"
-          tick={(v) => v.slice(11, 16)}
-          label={(v) => String(v).replace("T", " ").slice(0, 16)}
+          tick={(v) => ist(v).slice(11, 16)}
+          label={(v) => ist(v).slice(0, 16) + " IST"}
           height={275}
         />
       </section>
@@ -194,7 +198,7 @@ export function Detections({
                     "Power (kW)",
                     "V",
                     "°C",
-                    "Sample (UTC)",
+                    "Sample (IST)",
                     "Review",
                   ].map((k) => (
                     <th key={k}>{k}</th>
@@ -218,7 +222,7 @@ export function Detections({
                     <td>{r.power_kw.toFixed(3)}</td>
                     <td>{r.voltage.toFixed(1)}</td>
                     <td>{r.temperature.toFixed(1)}</td>
-                    <td>{utc(r.timestamp)}</td>
+                    <td>{ist(r.timestamp)}</td>
                     <td>
                       {r.label === "Normal" ? (
                         "—"

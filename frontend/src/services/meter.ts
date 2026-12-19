@@ -1,9 +1,18 @@
 export const TARGET = 512_000;
 export const CAP = 2_000_000;
 const DAY = 86_400_000;
+const UCI_INTERVAL = 600_000;
 export const reasons = {
   bad_header:
-    "The original needs exactly timestamp,power_kw in that order. Use UTF-8 and comma separators.",
+    "Use timestamp,power_kw or an unmodified UCI 374 clean, train, validation or test CSV.",
+  unreadable_file:
+    "The browser could not read this file. Close any program locking it or choose an accessible copy from a processed run folder.",
+  invalid_encoding:
+    "This file is not valid UTF-8. Export a separate CSV in UTF-8 and try again.",
+  uci_columns:
+    "The original contains UCI energy readings in Wh. Upload the converted copy in kW.",
+  uci_interval:
+    "UCI 374 needs one reading every 10 minutes. Check for duplicate dates, missing rows or changes to the interval.",
   missing_tz:
     "Add Z or an explicit UTC offset to each ISO timestamp. Local time cannot be inferred.",
   invalid_timestamp:
@@ -35,7 +44,63 @@ export type Inspection = {
   dropped: number;
   duplicates: number;
   combined: number;
+  uci?: { column: "Appliances" | "target_Wh"; unzoned: boolean };
 };
+type InspectionResult = { inspection: Inspection } | { error: string };
+
+// A tab can outlive the versioned worker asset it was built with. The same
+// parser is bundled into the page so a missing worker never invalidates a file.
+export function startInspection(
+  file: File,
+  createWorker: () => Worker,
+  report: (result: InspectionResult) => void,
+) {
+  let active = true;
+  let worker: Worker | undefined;
+  function cancel() {
+    active = false;
+    worker?.terminate();
+  }
+  function finish(result: InspectionResult) {
+    if (!active) return;
+    cancel();
+    report(result);
+  }
+  function inspectLocally() {
+    if (!active) return;
+    worker?.terminate();
+    worker = undefined;
+    inspect(file).then(
+      (inspection) => finish({ inspection }),
+      (err: Error) => finish({ error: err.message }),
+    );
+  }
+  if (file.size <= TARGET) {
+    inspectLocally();
+    return cancel;
+  }
+  try {
+    const current = createWorker();
+    worker = current;
+    current.onmessage = ({ data }: MessageEvent<InspectionResult>) => {
+      // Validation failures are conclusive. Only retry communication errors.
+      if (current === worker) finish(data);
+    };
+    current.onerror = (event) => {
+      event.preventDefault();
+      if (current === worker) inspectLocally();
+    };
+    current.onmessageerror = () => {
+      if (current === worker) inspectLocally();
+    };
+    current.postMessage(file);
+  } catch {
+    // Browsers can block worker creation or refuse to clone a File.
+    inspectLocally();
+  }
+  return cancel;
+}
+
 const header = "timestamp,power_kw";
 const powers = [
   "powerkw",
@@ -196,7 +261,7 @@ function regularize(points: Point[], bins: number) {
   output.push({ time: cursor, kw: points[index].kw });
   return { output, tail: (end - cursor) / 1000 };
 }
-function copy(points: Point[]) {
+function copy(points: Point[], filename = "meter-utc.csv") {
   const span = points.at(-1)!.time - points[0].time;
   let bins = Math.min(points.length - 1, Math.floor(TARGET / 24));
   const regular = cadence(points);
@@ -216,11 +281,9 @@ function copy(points: Point[]) {
     const lines = output.map(
       (p) => new Date(p.time).toISOString().replace(".000Z", "Z") + "," + p.kw,
     );
-    const file = new File(
-      [header + "\n" + lines.join("\n") + "\n"],
-      "meter-utc.csv",
-      { type: "text/csv" },
-    );
+    const file = new File([header + "\n" + lines.join("\n") + "\n"], filename, {
+      type: "text/csv",
+    });
     if (file.size <= TARGET)
       return { ...summary(output), file, tail, resampled };
     bins = Math.min(bins - 1, Math.floor(((bins * TARGET) / file.size) * 0.98));
@@ -228,21 +291,100 @@ function copy(points: Point[]) {
   }
   throw Error("file_too_large");
 }
+
+// Recognize the project's UCI 374 layouts by their feature columns. A filename
+// or an arbitrary "date" column alone must never imply units or a time zone.
+function uciColumn(
+  keys: string[],
+): NonNullable<Inspection["uci"]>["column"] | undefined {
+  const unique = (key: string) =>
+    keys.includes(key) && keys.indexOf(key) === keys.lastIndexOf(key);
+  if (!unique("date") || keys.some((k) => powers.includes(k))) return;
+  if (
+    ["appliances", "lights", "t1", "rh1"].every(unique) &&
+    !keys.includes("targetwh")
+  )
+    return "Appliances";
+  if (
+    ["targetwh", "applianceslag1", "whlag144", "whmean6"].every(unique) &&
+    !keys.includes("appliances")
+  )
+    return "target_Wh";
+}
+
+function inspectUci(
+  csv: Iterable<string[]>,
+  keys: string[],
+  column: NonNullable<Inspection["uci"]>["column"],
+  file: File,
+  issues: Set<Reason>,
+): Inspection {
+  const t = keys.indexOf("date"),
+    p = keys.indexOf(clean(column));
+  const points: Point[] = [];
+  let unzoned: boolean | undefined;
+  for (const row of csv) {
+    if (row.length !== keys.length) throw Error("bad_header");
+    const date = row[t].trim(),
+      value = row[p].trim();
+    if (!date) throw Error("invalid_timestamp");
+    const naive = !/(?:Z|[+-]\d{2}:?\d{2})$/i.test(date);
+    if (unzoned !== undefined && naive !== unzoned) throw Error("missing_tz");
+    unzoned = naive;
+    // Preserve the unzoned research clock on a fixed UTC replay timeline.
+    // Never let the browser's local zone or daylight saving change the cadence.
+    const time = parseTime(date.replace(" ", "T") + (naive ? "Z" : ""));
+    const wh = Number(value);
+    if (wh < 0) throw Error("negative_power");
+    if (
+      !/^[+]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value) ||
+      !Number.isFinite(wh)
+    )
+      throw Error("invalid_power");
+    const kw = (wh * 6) / 1000;
+    if (kw > 1e6) throw Error("invalid_power");
+    points.push({ time, kw });
+  }
+  points.sort((a, b) => a.time - b.time);
+  if (cadence(points) !== UCI_INTERVAL) throw Error("uci_interval");
+  const rows = points.length;
+  // Each Wh record represents a complete interval. The API integrates up to,
+  // but excludes, the final timestamp. Close the last interval explicitly.
+  const last = points[rows - 1];
+  points.push({ time: last.time + UCI_INTERVAL, kw: last.kw });
+  issues.add("uci_columns");
+  const name = file.name.replace(/\.csv$/i, "");
+  const split = /^(clean|train|validation|test)$/i.test(name)
+    ? "-" + name.toLowerCase()
+    : "";
+  return {
+    original: { ...summary(points, [...issues]), rows },
+    trimmed: copy(points, "uci374" + split + "-meter-utc.csv"),
+    uci: { column, unzoned: !!unzoned },
+    dropped: 0,
+    duplicates: 0,
+    combined: 0,
+  };
+}
+
 export async function inspect(file: File): Promise<Inspection> {
   const issues = new Set<Reason>();
   if (file.size > CAP) issues.add("file_too_large");
+  const bytes = await file.arrayBuffer().catch(() => {
+    throw Error("unreadable_file");
+  });
   let text: string;
   try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(
-      await file.arrayBuffer(),
-    );
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    throw Error("bad_header");
+    throw Error("invalid_encoding");
   }
   const csv = records(text);
   const names = csv.next().value;
   if (!names) throw Error("bad_header");
   const keys = names.map(clean);
+  const column = uciColumn(keys);
+  if (column) return inspectUci(csv, keys, column, file, issues);
   function find(list: string[]) {
     const matches = keys.flatMap((key, i) => (list.includes(key) ? [i] : []));
     if (matches.length !== 1) throw Error("bad_header");

@@ -12,6 +12,10 @@ npm.cmd --prefix frontend run build
 
 ## Workbench checks
 
+The clock, readings, trend filters, forecast targets, tickets, pipeline history and meter previews use India Standard Time (Asia/Kolkata, UTC+05:30). Test with another browser time zone selected. A reading at `2025-12-31T18:30:00Z` should display as `2026-01-01 00:00:00 IST`. Set both date filter fields to that IST second and verify the reading remains visible. Check both chart ticks and tooltips.
+
+For UCI 374, replay and split timestamps follow the same UTC replay convention as the meter converter, displayed in IST. Raw research previews and daily totals retain their source dates. Confirm that downloaded CSVs and server-generated reports still use UTC. The existing Node test command covers IST conversion, filter bounds and meter export consistency.
+
 - **Campus** groups the dashboard, live readings and simulator. Verify the default floor register shows three floors and nine rooms. Select a room, then equipment, and confirm the live view filters to its device ID. Escape closes the drawer. Stored readings remain visible while the stream reconnects.
 - **Operations** groups fault detection and maintenance. Tab to a row, then use the arrow keys, Home or End. Tab moves to available actions. Trigger an excessive load, claim the ticket, restore the device and wait for clearance before resolving. Also try restoration before claiming. The display tracks clearance separately from ownership. Exports cover lifetime campus totals, all tickets and UCI 374 test scores.
 - **Research** groups forecasts, external validation, preprocessing and meter uploads where permitted. Verify the displayed MAE difference is model minus persistence on the same split. The saved correction improves on UCI 374 test persistence by 2.95 Wh. Persistence leads on the UCI 235 transfer by 5.22 Wh. The chart always replays the last test day, even when the metric selector displays validation.
@@ -23,6 +27,8 @@ npm.cmd --prefix frontend run build
 
 ## Upload verification
 
+Select a prepared file in `frontend/exports/` and choose **Upload original**. Up to 512,000 bytes, inspection runs in the page. For larger inputs, block the worker script in Edge and confirm that the page still previews the same rows, interval and energy. Clear the block and repeat. Removing a file must discard any delayed response. A hard refresh loads the latest compiled client after a rebuild.
+
 The existing Edge workflow looks for 1.0000 kWh after file selection. This now checks the local preview. Verify the actual upload separately in the browser network panel.
 
 1. Select a CSV. Check that no request reaches `/api/v1/meters/analyze` before confirmation. Choose Original or Trimmed copy, then upload. Only a valid selection at or below the 2,000,000-byte API cap can be sent.
@@ -33,3 +39,18 @@ The existing Edge workflow looks for 1.0000 kWh after file selection. This now c
 6. Disconnect the WebSocket during upload review. After connectivity returns, choose **Reconnect now** and verify that the file, selected version and local preview are retained. Check the page in both themes at 390 px and desktop widths.
 
 The Node tests cover valid originals, validation errors, malformed records, alias mapping, UTC offsets, deduplication, device aggregation, regularization, short peaks and the two size thresholds. They never open the simulator fixture. For the optional local fixture check, compare `Get-FileHash datasets/simulated/week.csv` before and after. Never save a copy over the fixture.
+
+### Processed UCI 374 uploads
+
+In **Research → Meter CSV**, choose a CSV from `datasets/processed/uci374` or its pipeline output folder. If Windows prevents the browser from reading a file, select an accessible copy in a `run-*` folder. Check **Trimmed copy**, then **Upload trimmed copy**. Confirm that the original cannot be submitted as a two-column meter export. **Save trimmed CSV** produces a separate file for later use.
+
+The converter recognizes the pipeline's feature columns. It uses `Appliances` from the clean series and `target_Wh` from the splits. Each row starts one 10-minute interval. Converting Wh to average kW multiplies by 6 and divides by 1,000. A closing timestamp includes the last interval in the API's energy integral. Unzoned research dates keep their clock labels on a fixed UTC replay timeline. Real meter exports still require explicit offsets.
+
+| Source | Input rows | Upload timestamps | Energy (kWh) | Highest 10-minute average (kW) |
+|---|---:|---:|---:|---:|
+| clean.csv | 19,735 | 19,736 | 1,928.01 | 6.48 |
+| train.csv | 13,713 | 13,714 | 1,357.04 | 6.48 |
+| validation.csv | 2,939 | 2,940 | 270.80 | 5.22 |
+| test.csv | 2,939 | 2,940 | 285.18 | 5.10 |
+
+All four reference copies fit within 512,000 bytes at 600-second intervals. Check the API result against the sum of the source Wh column divided by 1,000. The training, validation and test splits exclude the first 144 warm-up records. The tests also distinguish file read failures, invalid UTF-8, unsupported columns and missing UCI intervals.

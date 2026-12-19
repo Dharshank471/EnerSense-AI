@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ist } from "../services/time";
 import {
   Bell,
   Blocks,
@@ -56,8 +57,8 @@ function Clock() {
     return () => clearInterval(timer);
   }, []);
   return (
-    <time dateTime={now.toISOString()}>
-      {now.toISOString().slice(0, 10)} · {now.toISOString().slice(11, 19)} UTC
+    <time dateTime={now.toISOString()} title="India Standard Time (UTC+05:30)">
+      {ist(now).replace(" ", " · ")} IST
     </time>
   );
 }
@@ -237,7 +238,7 @@ export default function Shell({
                     ? "Meter CSV · Request only"
                     : page === 5
                       ? role
-                      : "Campus Sim · UTC"}
+                      : "Campus Sim · IST"}
             </span>
           </div>
         )}

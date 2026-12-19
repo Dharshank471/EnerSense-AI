@@ -6,7 +6,7 @@
 
 This local academic prototype answers two separate questions. The residential experiment predicts appliance energy ten minutes ahead using historical UCI observations. The academic building simulator demonstrates how measurements can trigger maintenance actions. No campus energy consumption was measured. No savings or real-world detection accuracy have been established.
 
-The [architecture](SYSTEM_ARCHITECTURE.md), [database diagram](DATABASE_DESIGN.md), [data provenance](DATASET_INFORMATION.md) and [setup instructions](../README.md) describe the implementation. The Day 3 report records the initial experiment. This report supersedes its model selection and incident handling.
+The [architecture](../SYSTEM_ARCHITECTURE.md), [database diagram](../DATABASE_DESIGN.md), [data provenance](../DATASET_INFORMATION.md) and [setup instructions](../../README.md) describe the implementation. The Day 3 report records the initial experiment. This report supersedes its model selection and incident handling.
 
 ## Forecast method and results
 

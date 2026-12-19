@@ -258,7 +258,7 @@ function App() {
           <header className="filter-bar">
             <div>
               <h2>Latest readings</h2>
-              <p>Simulated campus · Sample times in UTC</p>
+              <p>Simulated campus · Sample times in IST</p>
             </div>
             {chooser}
           </header>

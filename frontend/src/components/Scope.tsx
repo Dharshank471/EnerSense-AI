@@ -32,8 +32,8 @@ export function ExportScope() {
         window="UCI 374 test scores · Full test split"
       />
       <p>
-        Reports cover the full periods above, independent of filters and the
-        60-sample display. Meter CSV uploads stay separate.
+        Reports use UTC timestamps and cover the full periods above, independent
+        of filters and the 60-sample display. Meter CSV uploads stay separate.
       </p>
     </div>
   );

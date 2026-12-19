@@ -14,6 +14,8 @@ EnerSense AI monitors a simulated academic building, forecasts its next five sec
 
 Use **Windows PowerShell**, **Python 3.13**, **Node.js 24** and **npm 11**. The first setup needs internet access.
 
+Open the **project root** in VS Code. On the team machine this is `SmartBuildingProject`, the folder containing `serve.bat`, `frontend` and `backend`. Always launch from here. Each extracted installation has its own accounts and database.
+
 - **Clone with Git** using an account with repository access, then run all four commands below.
 - **Already have the source?** Open PowerShell in the folder containing `setup.bat` and run the last two commands.
 
@@ -40,6 +42,19 @@ Setup installs the locked dependencies, verifies or downloads the UCI 374 source
 | ![First administrator setup](documentation/screenshots/setup.png) | ![EnerSense AI sign-in page with the campus illustration](documentation/screenshots/login.png) |
 
 </details>
+
+### Project folders
+
+| Task | Location |
+|---|---|
+| Start the app | [First steps](START_HERE.txt) · `serve.bat` |
+| Edit the interface or API | [frontend/src](frontend/src) · [backend/app](backend/app) |
+| Select a prepared meter file | [frontend/exports](frontend/exports) · local CSV copies |
+| Inspect the campus and research inputs | [iot_simulator](iot_simulator) · [datasets](datasets) · [data_engineering](data_engineering) |
+| Review training and scores | [machine_learning](machine_learning) · [reports](reports) |
+| Find guides and images | [documentation](documentation) · [screenshots](documentation/screenshots) · [daily notes](documentation/history) |
+| Run checks or maintenance | [tests](tests) · [scripts](scripts) |
+| Keep local data private | `database/energy.db` and `database/backups/` |
 
 ## Workspace tour
 
@@ -79,6 +94,8 @@ The default campus has **3 floors, 9 rooms and 53 devices**. Try this workflow w
 ![Maintenance queue showing active, cleared and resolved incidents with the four stages of ticket progress](documentation/screenshots/maintenance.png)
 
 Use **↑** and **↓** to scan focused table rows, **Home** and **End** to jump to the first or last row, and **Tab** to reach available actions.
+
+[Simulator controls](documentation/screenshots/simulator.png) · [Live readings](documentation/screenshots/live.png) · [Flagged devices](documentation/screenshots/faults.png)
 
 ## Implementation strategy
 
@@ -153,13 +170,15 @@ The service saves a new detection, alert and ticket in the same transaction as i
 
 In **Research → Meter CSV**, an administrator, building manager or maintenance engineer can measure peak demand in kW and total energy in kWh. Choose a UTF-8 file with at least two readings. Each timestamp needs a UTC offset or `Z`.
 
-1. **Inspect locally.** The [browser worker](frontend/src/services/meter.worker.ts) checks the file before sending anything. Above 512,000 bytes, or when a schema or interval needs correction, it tries to prepare a two-column copy in memory.
+1. **Inspect locally.** Select **Choose CSV**. Files up to 512,000 bytes are checked directly in the page. Larger files use a [browser worker](frontend/src/services/meter.worker.ts). If the worker cannot start, the page runs the same checks locally.
 2. **Review the selection.** Compare size, row count, interval, peak and energy. The [converter](frontend/src/services/meter.ts) maps common column names, drops invalid power rows, normalizes timestamps to UTC and combines simultaneous readings from distinct device IDs. Time-weighted resampling can reduce short peaks. Check the preview before continuing.
 3. **Save or upload.** Save a separate trimmed CSV locally or confirm the selected upload. The API accepts up to 2,000,000 bytes, with nonnegative power and regular intervals of at most one day. Peak and energy cover the entire upload. The response chart shows the last 144 samples at most.
 
-![Local Meter CSV review showing the size reduction, five-minute cadence and power profile for a simulated week](documentation/screenshots/meter.png)
+![Meter CSV converting the UCI 374 clean series from 5,596 KB to 507.2 KB and retaining 1,928.01 kWh](documentation/screenshots/meter.png)
 
-The screenshot uses a simulated file with three devices per timestamp. The browser combined 6,048 device readings into 2,016 five-minute observations. You can also try this small file.
+For **processed UCI 374** files, select `clean.csv`, `train.csv`, `validation.csv` or `test.csv` from the pipeline output and choose **Upload trimmed copy**. Each ten-minute Wh value becomes average kW. A final timestamp closes the last interval. The replay treats unzoned research timestamps as UTC clock labels. Real meter readings need explicit offsets.
+
+If you already have `frontend/exports/uci374-clean-meter-utc.csv`, choose **Upload original**. These local files stay outside Git. Use **Save trimmed CSV** to create a separate export in that folder. You can also try this small file.
 
 ```csv
 timestamp,power_kw

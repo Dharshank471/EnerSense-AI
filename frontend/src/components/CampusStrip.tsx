@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, X, TriangleAlert } from "lucide-react";
-import { type Row, utc } from "./Data";
+import { type Row } from "./Data";
+import { ist } from "../services/time";
 import type { Ticket } from "../pages/Maintenance";
 import { Scope } from "./Scope";
 
@@ -170,7 +171,7 @@ export function CampusStrip({
             <X />
           </button>
         </header>
-        <Scope source="Campus Sim" window="Latest device readings · UTC" />
+        <Scope source="Campus Sim" window="Latest device readings · IST" />
         {room &&
           devices(room.id).map((d) => {
             const s = samples.get(d.id),
@@ -192,7 +193,7 @@ export function CampusStrip({
                     {alert?.issue ?? s?.status ?? "No reading"}
                     {alert && " · Ticket #" + alert.id}
                   </span>
-                  {s && <time>{utc(s.timestamp)} UTC</time>}
+                  {s && <time>{ist(s.timestamp)} IST</time>}
                 </span>
                 <code>
                   {s ? s.power_kw.toFixed(3) : "—"} / {d.watts / 1000} kW

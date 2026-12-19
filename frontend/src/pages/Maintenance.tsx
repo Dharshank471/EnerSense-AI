@@ -3,7 +3,8 @@ import { moveRow, TriageHelp } from "../components/Triage";
 import { useEffect, useState } from "react";
 import { FileSpreadsheet, FileText, RefreshCw, X } from "lucide-react";
 import { api } from "../services/api";
-import { Badge, locationOf, utc, type Row } from "../components/Data";
+import { Badge, locationOf, type Row } from "../components/Data";
+import { ist } from "../services/time";
 export type Ticket = {
   id: number;
   alert: number;
@@ -230,7 +231,7 @@ export default function Maintenance({
                     "Signal & clearance",
                     "Status / owner",
                     "Action",
-                    "Updated / opened (UTC)",
+                    "Updated / opened (IST)",
                   ].map((k) => (
                     <th key={k}>{k}</th>
                   ))}
@@ -288,10 +289,10 @@ export default function Maintenance({
                       </td>
                       <td>
                         <time dateTime={t.updated}>
-                          Updated {utc(t.updated)}
+                          Updated {ist(t.updated)}
                         </time>
                         <time dateTime={t.created}>
-                          Opened {utc(t.created)}
+                          Opened {ist(t.created)}
                         </time>
                       </td>
                     </tr>

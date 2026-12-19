@@ -9,6 +9,7 @@ FILES = """
 START_HERE.txt .github/workflows/verify.yml .gitattributes README.md AGENTS.md PROJECT_PROGRESS.md .env.example .gitignore pytest.ini setup.bat start.bat stop.bat serve.bat
 backend/requirements.txt backend/requirements.in
 frontend/index.html frontend/vite.config.ts frontend/tsconfig.json frontend/package.json frontend/package-lock.json
+frontend/IBM-Plex-Sans-LICENSE.txt frontend/src/VERIFICATION.md frontend/src/services/meter.test.mjs frontend/exports/README.md
 datasets/raw/energydata_complete.csv datasets/raw/uci374.zip datasets/raw/uci235.zip
 datasets/simulated/week.csv datasets/simulated/fault_examples.csv
 machine_learning/trained_models/results.json machine_learning/trained_models/XGBoost.joblib
@@ -30,7 +31,11 @@ def package():
     ]:
         files.update((ROOT / name).rglob("*.py"))
     files.update((ROOT / "documentation").glob("*.md"))
-    files.update((ROOT / "documentation/screenshots").glob("*.png"))
+    files.update((ROOT / "documentation/history").glob("*.md"))
+    files.update(
+        p for p in (ROOT / "documentation/screenshots").glob("*.png")
+        if not p.name.startswith("before-")
+    )
     files.difference_update(
         ROOT / path
         for path in (
@@ -42,18 +47,7 @@ def package():
     for ext in ("*.ts", "*.css", "*.tsx"):
         files.update((ROOT / "frontend/src").rglob(ext))
     with ZipFile(target, "w", compression=ZIP_DEFLATED, compresslevel=5) as archive:
-        for folder in (
-            "database",
-            "datasets/processed",
-            "frontend/src/components",
-            "frontend/src/layouts",
-            "frontend/src/charts",
-            "machine_learning/forecasting",
-            "data_engineering/extraction",
-            "data_engineering/transformation",
-            "data_engineering/validation",
-            "data_engineering/loading",
-        ):
+        for folder in ("database", "datasets/processed"):
             archive.writestr(folder + "/.gitkeep", "")
         for file in sorted(files):
             relative = file.relative_to(ROOT)

@@ -1,6 +1,7 @@
 ﻿import { useState, useEffect } from "react";
 import Trend from "../charts/Trend";
-import { Badge, utc } from "../components/Data";
+import { Badge } from "../components/Data";
+import { ist } from "../services/time";
 import { Scope } from "../components/Scope";
 
 import { Play, RefreshCw } from "lucide-react";
@@ -158,7 +159,9 @@ export default function Engineering({ admin }: { admin: boolean }) {
             <header>
               <div>
                 <h2>Daily appliance energy</h2>
-                <p>kWh per day · First and last dates cover partial days</p>
+                <p>
+                  kWh per source day · First and last dates cover partial days
+                </p>
               </div>
               <select
                 aria-label="Filter by month"
@@ -200,12 +203,16 @@ export default function Engineering({ admin }: { admin: boolean }) {
           <>
             <Scope
               source="UCI Research"
-              window="UCI 374 · All chronological splits after warm-up"
+              window="UCI 374 · All chronological splits after warm-up · IST replay"
             />
             <p>
               Run #{report.run_id} · {count(total)} examples after{" "}
               {report.warmup} warm-up rows · {report.step_minutes}-minute
               forecast
+            </p>
+            <p>
+              Replay treats unzoned source times as UTC and displays them in
+              IST.
             </p>
             <div
               className="flex overflow-hidden h-3"
@@ -228,8 +235,8 @@ export default function Engineering({ admin }: { admin: boolean }) {
                     <th>Split</th>
                     <th>Rows</th>
                     <th>Share</th>
-                    <th>Start</th>
-                    <th>End</th>
+                    <th>Start (IST)</th>
+                    <th>End (IST)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -240,8 +247,8 @@ export default function Engineering({ admin }: { admin: boolean }) {
                       </td>
                       <td>{count(s.rows)}</td>
                       <td>{((100 * s.rows) / total).toFixed(1)}%</td>
-                      <td>{s.start}</td>
-                      <td>{s.end}</td>
+                      <td>{ist(s.start)}</td>
+                      <td>{ist(s.end)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -261,8 +268,9 @@ export default function Engineering({ admin }: { admin: boolean }) {
         <section>
           <h2>Raw dataset preview</h2>
           <p>
-            First {raw.preview.length} rows · {raw.columns} columns · Appliances
-            and lights in Wh, temperatures in °C and humidity in %
+            Source timestamps as recorded · First {raw.preview.length} rows ·{" "}
+            {raw.columns} columns · Appliances and lights in Wh, temperatures in
+            °C and humidity in %
           </p>
           <div className="scroll">
             <table className="metrics">
@@ -292,7 +300,7 @@ export default function Engineering({ admin }: { admin: boolean }) {
       )}
       <section>
         <h2>Pipeline history</h2>
-        <p>Latest first · UTC</p>
+        <p>Latest first · IST</p>
         <div className="scroll">
           <table>
             <thead>
@@ -328,8 +336,8 @@ export default function Engineering({ admin }: { admin: boolean }) {
                       {r.status}
                     </Badge>
                   </td>
-                  <td>{utc(r.started)}</td>
-                  <td>{r.finished ? utc(r.finished) : "—"}</td>
+                  <td>{ist(r.started)}</td>
+                  <td>{r.finished ? ist(r.finished) : "—"}</td>
                 </tr>
               ))}
             </tbody>

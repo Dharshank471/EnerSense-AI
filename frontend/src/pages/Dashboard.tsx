@@ -10,6 +10,7 @@ import {
   CalendarDays,
 } from "lucide-react";
 import { api } from "../services/api";
+import { ist, parseIstInput, timestampMs } from "../services/time";
 import { Campus } from "./Research";
 import { ReportButtons, type Ticket } from "./Maintenance";
 import {
@@ -17,7 +18,6 @@ import {
   locationOf,
   Metric,
   Readings,
-  utc,
   Badge,
 } from "../components/Data";
 import Trend from "../charts/Trend";
@@ -30,7 +30,7 @@ type Frame = { time: number; estimates: Row[] };
 function samples(rows: Row[]) {
   const frames = new Map<number, Sample>();
   for (const r of rows) {
-    const time = Date.parse(r.timestamp + "Z");
+    const time = timestampMs(r.timestamp);
     if (!frames.has(time)) frames.set(time, { time, byBuilding: new Map() });
     const group = frames.get(time)!.byBuilding;
     const prev = group.get(r.building_id) ?? { kw: 0, wh: 0 };
@@ -75,9 +75,9 @@ export function useTrendHistory(data?: Row) {
         old.at(-1)?.time === frame.time ? old : [...old, frame].slice(-60),
       );
     if (data.campus.length) {
-      const time = Date.parse(data.campus[0].target);
+      const time = timestampMs(data.campus[0].target);
       const estimates = data.campus.filter(
-        (c: Row) => Date.parse(c.target) === time,
+        (c: Row) => timestampMs(c.target) === time,
       );
       setForecasts((old) =>
         old.at(-1)?.time === time
@@ -101,32 +101,35 @@ function TrendPanel({
     [energy, mode] = useState(false),
     [from, setFrom] = useState(""),
     [to, setTo] = useState("");
-  const series: Record<string, number> = {};
+  const series = new Map<number, number>();
   if (!building && !energy) {
-    for (const r of data.history)
-      series[r.timestamp] = (series[r.timestamp] || 0) + r.power_kw;
+    for (const r of data.history) {
+      const time = timestampMs(r.timestamp);
+      series.set(time, (series.get(time) ?? 0) + r.power_kw);
+    }
   } else {
     for (const frame of history.readings) {
       const parts = Array.from(frame.byBuilding).filter(
         ([id]) => !building || building === id,
       );
       if (parts.length)
-        series[new Date(frame.time).toISOString().slice(0, -1)] = parts.reduce(
-          (n, [, p]) => n + (energy ? p.wh : p.kw),
-          0,
+        series.set(
+          frame.time,
+          parts.reduce((n, [, p]) => n + (energy ? p.wh : p.kw), 0),
         );
     }
   }
-  const chart: Row[] = Object.entries(series)
-    .map(([t, p]) => ({ time: Date.parse(t + "Z"), actual: +p.toFixed(3) }))
-    .sort((a, b) => a.time - b.time);
+  const chart: Row[] = Array.from(series, ([time, p]) => ({
+    time,
+    actual: +p.toFixed(3),
+  })).sort((a, b) => a.time - b.time);
   const end = chart.at(-1)?.time;
   const cutoff = minutes
     ? end - minutes * 60000
     : from
-      ? Date.parse(from + "Z")
+      ? parseIstInput(from)
       : -Infinity;
-  const until = !minutes && to ? Date.parse(to + "Z") + 999 : Infinity;
+  const until = !minutes && to ? parseIstInput(to) + 999 : Infinity;
   // Use the API's two-second target matching tolerance for display alignment.
   for (const frame of history.forecasts) {
     if (end === undefined || frame.time < cutoff || frame.time > end + 7000)
@@ -156,8 +159,8 @@ function TrendPanel({
     trace.push(point);
   }
   const unit = energy ? "Wh" : "kW";
-  const first = visible.length ? utc(visible[0].time) : "";
-  const last = visible.length ? utc(visible[visible.length - 1].time) : "";
+  const first = visible.length ? ist(visible[0].time) : "";
+  const last = visible.length ? ist(visible[visible.length - 1].time) : "";
   const period =
     first.slice(0, 10) === last.slice(0, 10)
       ? first + " – " + last.slice(11)
@@ -198,7 +201,7 @@ function TrendPanel({
       {!minutes && (
         <div className="date-range">
           <label>
-            From (UTC)
+            From (IST)
             <input
               type="datetime-local"
               value={from}
@@ -208,7 +211,7 @@ function TrendPanel({
             />
           </label>
           <label>
-            To (UTC)
+            To (IST)
             <input
               type="datetime-local"
               value={to}
@@ -242,12 +245,12 @@ function TrendPanel({
             prediction={forecastCount ? "forecast" : undefined}
             unit={unit}
             timeScale
-            tick={(v) => utc(v).slice(11)}
-            label={(v) => utc(v) + " UTC"}
+            tick={(v) => ist(v).slice(11)}
+            label={(v) => ist(v) + " IST"}
             height={224}
           />
           <p className="caption">
-            {period} UTC
+            {period} IST
             {energy ? " · 5 s target" : ""}
             {trace.length > visible.length &&
               " · Gaps indicate missing samples"}
@@ -461,7 +464,7 @@ export default function Dashboard({
             </div>
             <p>
               {rows.length
-                ? utc(rows[0].timestamp).slice(11) + " UTC"
+                ? ist(rows[0].timestamp).slice(11) + " IST"
                 : "No sample yet"}
             </p>
           </div>
@@ -550,7 +553,7 @@ export default function Dashboard({
                 <div>
                   <strong>{t.issue}</strong>
                   <p>
-                    {t.name} · {t.room} · {utc(t.updated)} UTC
+                    {t.name} · {t.room} · {ist(t.updated)} IST
                   </p>
                 </div>
                 <button

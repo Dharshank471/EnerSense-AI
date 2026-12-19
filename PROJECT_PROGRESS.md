@@ -10,12 +10,12 @@
 9. Official UCI archive and raw CSV preserved. Inspection saved.
 10. React pages, controls and API client written.
 11. Integration test and build passed. Live proxy and launcher shutdown verified after readiness.
-12. Documentation, diagrams and Windows launchers completed. See documentation/DAY_1_REPORT.md for limitations and Day 2.
+12. Documentation, diagrams and Windows launchers completed. See documentation/history/DAY_1_REPORT.md for limitations and Day 2.
 
 ## Day 2
 - Verified UCI hash, completed pipeline run 1 and generated chronological splits and validation baselines.
 - Added a dashboard WebSocket, aggregate power history, favicon, quiet HTTP logging and backend-first launch.
-- Two tests passed, frontend built and Edge displayed 53 devices using temporary SQLite. See documentation/DAY_2_REPORT.md for open work.
+- Two tests passed, frontend built and Edge displayed 53 devices using temporary SQLite. See documentation/history/DAY_2_REPORT.md for open work.
 - Fixed WinError 5 during repeat UCI publication. Run 3 succeeded in the original directory. Six tests passed including simulated permission failures. The exact cause of the original Windows denial is unknown.
 
 ## Data Engineering dashboard
@@ -26,12 +26,12 @@
 ## Day 3
 - Trained and saved Random Forest and XGBoost. The previous interval baseline won by validation MAE. Added historical replay and model comparisons.
 - Trained a separate simulated decision tree and added automatic latest-reading classification. Physical equipment validation remains open.
-- Eight tests passed. Production build and isolated Edge checks passed. See documentation/DAY_3_REPORT.md.
+- Eight tests passed. Production build and isolated Edge checks passed. See documentation/history/DAY_3_REPORT.md.
 
 ## Day 4
 - Added the XGBoost correction trained with absolute loss. Validation MAE 23.08 Wh and retrospective test MAE 23.77 Wh. Independent confirmation remains open.
 - Added automatic measurement-based alerts, persistent tickets, role-checked claim and resolution, dashboard navigation and PDF/XLSX exports.
-- Ten tests passed. Production build and isolated Edge workflow passed. Starlette and bundle warnings remain. See documentation/DAY_4_REPORT.md.
+- Ten tests passed. Production build and isolated Edge workflow passed. Starlette and bundle warnings remain. See documentation/history/DAY_4_REPORT.md.
 - Physical equipment validation remains open.
 
 ## Consolidated release
@@ -77,3 +77,26 @@ The date filter covers up to 60 recent samples. The API supplies the latest camp
 - Time-weighted meter resampling can reduce brief peaks. The preview shows the selected version before upload.
 - The mobile screenshot uses Edge emulation. Physical device testing is still open.
 - The Python suite reports a Starlette warning about the HTTPX test client. The existing tests pass.
+
+## Processed CSV import · 19 December 2026
+
+- Meter CSV now converts both processed UCI 374 layouts locally, preserving each 10-minute energy interval. Original files, backend upload limits and training inputs remain unchanged. The preview labels the UTC replay convention for source dates without offsets.
+- Verified the four files against the source energy sums and peaks. All prepared copies fit under 512,000 bytes without downsampling. TypeScript, Vite, 16 meter tests and 15 Python tests passed.
+- Windows prevented Edge from reading the top-level processed files during verification. All four byte-identical copies in a pipeline run folder uploaded successfully in a temporary test database. Separate local exports are available for use when the originals are locked. File access permissions remain unchanged.
+- The four verified UCI 374 meter files and one simulated week export are in `frontend/exports/`. Select **Upload original** for these prepared files.
+
+## Parent project consolidation and report · 19 December 2026
+
+- Confirmed the root contains the newer workbench. Retired the older extracted project and obsolete setup rehearsals. Verified a separate backup of its SQLite database and processed run under `database/backups/professional-ui-v2/`. Retained original release archives under `.runtime/archive/`. The active database and its accounts remain separate.
+- Consolidated meter exports, removed unused placeholder folders and grouped daily notes in `documentation/history/`. Updated the startup guide, README and release file list. Local VS Code settings hide dependency folders, generated builds and caches.
+- Updated 14 Edge screenshots using temporary state. The report follows the supplied format with 5 diagrams, 16 functional scenarios and 12 annotated screens. Current Word and PDF copies are in `reports/` and older academic documents are in `reports/previous/`. Academic files remain excluded from Git and the software archive.
+- Small CSVs now run directly in the page. Larger files fall back to local inspection if worker startup or delivery fails. The five prepared uploads succeeded in Edge. Large UCI input returned 1,928.01 kWh with a missing, blocked or working worker. No request was sent before confirmation.
+- TypeScript, Vite, dependency checks, 15 Python tests, 20 meter tests and the standard Edge workflow passed. The Python suite still reports the Starlette test-client deprecation. Independent field testing and confirmation on a fresh forecast period remain open.
+- Verified 41 PDF pages, 40 Word tables, 17 embedded figures and all 14 README screenshot links. A disposable release build contained 114 entries with no local accounts, reports in Office or PDF format, or personal meter exports.
+- The parent database checksum changed between sessions. Its recorded write time predates the final test runs. An isolated copy passed SQLite integrity and foreign-key checks with 16 tables, 53 devices and nine rooms. The old installation backup has its original checksum. No account merge was performed.
+
+## India Standard Time in the frontend · 19 December 2026
+
+- Switched the application clock, campus samples, chart labels, date filters, forecasts, tickets, pipeline history and meter previews to IST (Asia/Kolkata). Date filters interpret input as IST regardless of the browser’s time zone.
+- UCI 374 replay and split times use the meter converter’s UTC convention for unzoned research data. Raw source timestamps and daily groupings remain as recorded. APIs, storage, normalized CSV files and server-generated reports retain UTC.
+- TypeScript, Vite, 23 frontend tests, 15 Python tests and both Edge workflows passed. A temporary Edge profile set to Los Angeles verified the clock, exact-second filtering, midnight meter conversion, tickets and pipeline results. The existing Starlette test-client warning remains.

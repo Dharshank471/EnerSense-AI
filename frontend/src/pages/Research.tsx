@@ -1,7 +1,7 @@
 ﻿import { useState, useEffect } from "react";
 import { Evaluation } from "../components/Evaluation";
 import { Scope } from "../components/Scope";
-import { utc } from "../components/Data";
+import { ist } from "../services/time";
 
 import { Activity } from "lucide-react";
 import { api } from "../services/api";
@@ -40,7 +40,7 @@ export function Campus({
           <div key={p.id} className="projection">
             <div>
               <strong>{p.name}</strong>
-              <p>Target {utc(p.target)} UTC</p>
+              <p>Target {ist(p.target)} IST</p>
             </div>
             <div>
               <b>{p.kw.toFixed(3)}</b> kW<p>Expected load</p>
