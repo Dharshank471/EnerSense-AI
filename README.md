@@ -8,7 +8,9 @@ EnerSense AI monitors a simulated academic building, forecasts its next five sec
 
 [Quick start](#quick-start) · [Workspace tour](#workspace-tour) · [Incident walkthrough](#incident-walkthrough) · [Implementation strategy](#implementation-strategy) · [Results](#results) · [Development](#development) · [Troubleshooting](#troubleshooting)
 
-![Campus dashboard with the live power trace, active and rated kW for nine rooms, a five-second forecast and maintenance activity](documentation/screenshots/dashboard.png)
+![Campus dashboard showing live power and forecast times in IST, active and rated kW for nine rooms, and maintenance activity](documentation/screenshots/dashboard.png)
+
+The dashboard, maintenance tickets, research replay and meter previews show **India Standard Time (IST, UTC+05:30)**. Downloaded reports and normalized meter CSVs use UTC. For example, a reading at 04:00 UTC appears as 09:30 IST.
 
 ## Quick start
 
@@ -91,7 +93,7 @@ The default campus has **3 floors, 9 rooms and 53 devices**. Try this workflow w
 
 **Why two states?** A normal measurement tells the system that the symptom has cleared. Resolving the ticket records that a person reviewed the incident. The assigned operator or an administrator can resolve a cleared ticket.
 
-![Maintenance queue showing active, cleared and resolved incidents with the four stages of ticket progress](documentation/screenshots/maintenance.png)
+![Maintenance queue showing active, cleared and resolved incidents with opening and update times in IST](documentation/screenshots/maintenance.png)
 
 Use **↑** and **↓** to scan focused table rows, **Home** and **End** to jump to the first or last row, and **Tab** to reach available actions.
 
@@ -162,7 +164,7 @@ The service saves a new detection, alert and ticket in the same transaction as i
 <details>
 <summary>View the UCI 374 data checks and chronological splits</summary>
 
-![Data Engineering showing source quality, daily appliance energy and the training, validation and test periods](documentation/screenshots/engineering.png)
+![Data Engineering showing source quality, daily appliance energy and the training, validation and test periods in IST](documentation/screenshots/engineering.png)
 
 </details>
 
@@ -174,7 +176,7 @@ In **Research → Meter CSV**, an administrator, building manager or maintenance
 2. **Review the selection.** Compare size, row count, interval, peak and energy. The [converter](frontend/src/services/meter.ts) maps common column names, drops invalid power rows, normalizes timestamps to UTC and combines simultaneous readings from distinct device IDs. Time-weighted resampling can reduce short peaks. Check the preview before continuing.
 3. **Save or upload.** Save a separate trimmed CSV locally or confirm the selected upload. The API accepts up to 2,000,000 bytes, with nonnegative power and regular intervals of at most one day. Peak and energy cover the entire upload. The response chart shows the last 144 samples at most.
 
-![Meter CSV converting the UCI 374 clean series from 5,596 KB to 507.2 KB and retaining 1,928.01 kWh](documentation/screenshots/meter.png)
+![Meter CSV preview in IST showing UCI 374 reduced from 5,596 KB to 507.2 KB while retaining 1,928.01 kWh](documentation/screenshots/meter.png)
 
 For **processed UCI 374** files, select `clean.csv`, `train.csv`, `validation.csv` or `test.csv` from the pipeline output and choose **Upload trimmed copy**. Each ten-minute Wh value becomes average kW. A final timestamp closes the last interval. The replay treats unzoned research timestamps as UTC clock labels. Real meter readings need explicit offsets.
 
@@ -182,9 +184,9 @@ If you already have `frontend/exports/uci374-clean-meter-utc.csv`, choose **Uplo
 
 ```csv
 timestamp,power_kw
-2026-01-01T00:00:00Z,1.20
-2026-01-01T00:05:00Z,1.35
-2026-01-01T00:10:00Z,1.50
+2026-01-01T05:30:00+05:30,1.20
+2026-01-01T05:35:00+05:30,1.35
+2026-01-01T05:40:00+05:30,1.50
 ```
 
 The [meter adapter](backend/app/routes/meters.py) holds each reading until the next timestamp. This example produces **0.2125 kWh** over ten minutes and a **1.50 kW** peak. Uploaded measurements stay out of training, simulation and ticket history.
@@ -210,7 +212,7 @@ MAE measures average absolute error. RMSE gives more weight to large errors. Low
 <details>
 <summary>Compare the UCI 374 test replay with the external UCI 235 evaluation</summary>
 
-![UCI 374 forecast replay with MAE, RMSE, R² and differences from persistence](documentation/screenshots/forecast.png)
+![UCI 374 forecast replay in IST with MAE, RMSE, R² and differences from persistence](documentation/screenshots/forecast.png)
 
 ![UCI 235 validation showing lower error for persistence and the separate simulated fault stress test](documentation/screenshots/validation.png)
 

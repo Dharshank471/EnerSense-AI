@@ -100,3 +100,9 @@ The date filter covers up to 60 recent samples. The API supplies the latest camp
 - Switched the application clock, campus samples, chart labels, date filters, forecasts, tickets, pipeline history and meter previews to IST (Asia/Kolkata). Date filters interpret input as IST regardless of the browser’s time zone.
 - UCI 374 replay and split times use the meter converter’s UTC convention for unzoned research data. Raw source timestamps and daily groupings remain as recorded. APIs, storage, normalized CSV files and server-generated reports retain UTC.
 - TypeScript, Vite, 23 frontend tests, 15 Python tests and both Edge workflows passed. A temporary Edge profile set to Los Angeles verified the clock, exact-second filtering, midnight meter conversion, tickets and pipeline results. The existing Starlette test-client warning remains.
+
+## README screenshots in IST · 21 December 2026
+
+- Replaced all 12 screenshots that display times, including the dark and mobile views. The login and first administrator screens have no timestamps. The README explains the IST display and UTC exports, and the meter example uses the +05:30 offset.
+- Verified the displayed clocks and ticket times against UTC timestamps in Edge using a temporary database, a separate browser profile and a copy of the UCI input. Reviewed all captures and verified all 14 screenshot links.
+- The dependency check, TypeScript and Vite build, 15 Python tests, 23 frontend tests and Edge workflow passed. The existing Starlette test client warning remains. The mobile view uses Edge emulation.
